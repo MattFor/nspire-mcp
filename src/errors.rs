@@ -1,0 +1,105 @@
+//! Driver errors as tool errors: what went wrong and what the agent can do about it.
+
+use nspire_link::{Error, TransportError};
+use nspired::ConnectError;
+
+/// A calculator operation failed.
+pub fn link(e: Error) -> String {
+	match e {
+		Error::NotFound(p) => format!("No such file or folder on the calculator: {p}. list_files shows what exists."),
+		Error::AlreadyExists(p) => format!("Already exists on the calculator: {p}."),
+		Error::NotEmpty(p) => {
+			format!("The folder {p} is not empty. Delete or move its contents first (list_files shows them).")
+		}
+		Error::IsDirectory(p) => format!("{p} is a folder, not a file."),
+		Error::NotDirectory(p) => format!("{p} is not a folder (or a part of the path is a file)."),
+		Error::InvalidPath(m) => format!(
+			"Invalid calculator path: {m}. Paths are absolute (start with /), at most 200 bytes, documents end in \
+			 .tns, and names may not contain : ? * \" < > | \\ or control characters."
+		),
+		Error::StorageFull => "The calculator's storage is full. calculator_info shows the free space; ask the user \
+		                       which documents may be deleted."
+			.into(),
+		Error::Refused(m) => format!(
+			"The calculator refused the request: {m}. It may be showing a dialog or be locked (Press-to-Test); take a \
+			 screenshot to see."
+		),
+		Error::Unsupported(m) => format!("This calculator does not support that: {m}."),
+		Error::Busy(m) => format!(
+			"The calculator is busy: {m}. Another program (such as TI's software through the Wine bridge) is using it; \
+			 retry when it is done."
+		),
+		Error::Protocol(m) => {
+			format!(
+				"The calculator gave an unexpected answer: {m}. Retry; if it keeps failing, ask the user to replug it."
+			)
+		}
+		Error::Transport(t) => transport(t),
+	}
+}
+
+fn transport(e: TransportError) -> String {
+	match e {
+		TransportError::Timeout => "The calculator stopped answering. Ask the user to wake it (press any key on the \
+		                            handheld) or to replug the USB cable, then retry."
+			.into(),
+		TransportError::Disconnected => "The calculator was disconnected (unplugged, switched off or rebooting). Ask \
+		                                 the user to reconnect it, then retry."
+			.into(),
+		TransportError::PermissionDenied(m) => permission(&m),
+		TransportError::Busy(m) => busy(&m),
+		TransportError::Io(m) => format!("USB error: {m}."),
+	}
+}
+
+fn permission(m: &str) -> String {
+	// nspired's message already carries the udev rule.
+	if m.contains("udev") {
+		format!("{m}\nThese commands need root: ask the user to run them, then retry.")
+	} else {
+		format!(
+			"No permission to open the calculator: {m}. A udev rule for TI-Nspire handhelds (USB vendor 0451) is \
+			 missing; list_calculators shows the fix."
+		)
+	}
+}
+
+fn busy(m: &str) -> String {
+	format!(
+		"Another program holds the calculator's USB connection: {m}. Close it (another nspire command, TI's \
+		 software) or start nspired, which shares the calculator between programs, then retry."
+	)
+}
+
+/// No calculator could be opened.
+pub fn connect(e: ConnectError) -> String {
+	match e {
+		ConnectError::NoDevice => "No TI-Nspire calculator is connected. Ask the user to plug it in with a USB cable \
+		                           and switch it on."
+			.into(),
+		e @ (ConnectError::Ambiguous { .. } | ConnectError::NotFound { .. }) => {
+			format!("{e}. Pass `device` (an index, USB port, ID or name from list_calculators).")
+		}
+		ConnectError::PermissionDenied(m) => permission(&m),
+		ConnectError::Busy(m) => busy(&m),
+		ConnectError::Link(e) => link(e),
+		e => e.to_string(),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn messages_are_actionable() {
+		assert!(link(Error::NotFound("/a.tns".into())).contains("/a.tns"));
+		assert!(link(Error::StorageFull).contains("calculator_info"));
+		assert!(link(Error::Transport(TransportError::Disconnected)).contains("reconnect"));
+		let fix = nspired::permission_fix("usb:1-9");
+		let m = link(Error::Transport(TransportError::PermissionDenied(fix.clone())));
+		assert!(m.starts_with(&fix) && m.contains("root"));
+		assert!(connect(ConnectError::NoDevice).contains("plug it in"));
+		assert!(connect(ConnectError::Link(Error::StorageFull)).contains("storage is full"));
+	}
+}

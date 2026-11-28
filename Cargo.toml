@@ -1,0 +1,41 @@
+[package]
+name = "nspire-mcp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses."
+license = "MIT"
+authors = ["MattFor <mattfor@relaxy.xyz>"]
+repository = "https://github.com/MattFor/nspire-mcp"
+readme = "README.md"
+keywords = ["mcp", "ti-nspire", "calculator", "ai-agents", "model-context-protocol"]
+categories = ["command-line-utilities", "hardware-support"]
+publish = false
+
+[dependencies]
+base64 = "0.23"
+# Path dependencies on the driver workspace, checked out next to this repo (see README, Building).
+nspire-link = { path = "../nspire-driver/crates/nspire-link" }
+nspire-tns = { path = "../nspire-driver/crates/nspire-tns" }
+# Client side only: talk to the daemon when it runs, otherwise open USB directly.
+nspired = { path = "../nspire-driver/crates/nspired", default-features = false }
+rmcp = { version = "3.11.0", default-features = false, features = ["macros", "server", "transport-io"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "io-std"] }
+
+[dev-dependencies]
+nspire-sim = { path = "../nspire-driver/crates/nspire-sim" }
+png = "0.18"
+rmcp = { version = "3.11.0", default-features = false, features = ["client", "transport-child-process"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "io-util", "process"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"

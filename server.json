@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MattFor/nspire-mcp",
+  "description": "MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses.",
+  "title": "TI-Nspire",
+  "repository": {
+    "url": "https://github.com/MattFor/nspire-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "cargo",
+      "registryBaseUrl": "https://crates.io",
+      "identifier": "nspire-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

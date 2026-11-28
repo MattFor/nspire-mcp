@@ -1,0 +1,1445 @@
+[
+  {
+    "name": "calculator_info",
+    "description": "Model, OS version, name, ID, free and total storage and RAM, battery and screen size of the calculator.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "battery": {
+          "description": "\"ok\", \"low\" or \"unknown\".",
+          "type": "string"
+        },
+        "cas": {
+          "description": "Whether the model has a computer algebra system.",
+          "type": "boolean"
+        },
+        "charging": {
+          "description": "Whether the battery is charging.",
+          "type": "boolean"
+        },
+        "family": {
+          "description": "\"cx_ii\" (CX II family: Python available) or \"classic\" (earlier models).",
+          "type": "string"
+        },
+        "free_ram": {
+          "description": "Free RAM in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "free_storage": {
+          "description": "Free storage in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "Unique calculator ID.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Model, e.g. \"TI-Nspire CX II-T CAS\".",
+          "type": "string"
+        },
+        "name": {
+          "description": "Calculator name.",
+          "type": "string"
+        },
+        "os_version": {
+          "description": "Operating system version, e.g. \"6.4.0.74\".",
+          "type": "string"
+        },
+        "screen_height": {
+          "description": "Screen height in pixels.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "screen_width": {
+          "description": "Screen width in pixels.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_ram": {
+          "description": "Total RAM in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_storage": {
+          "description": "Total storage in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "model",
+        "cas",
+        "os_version",
+        "free_storage",
+        "total_storage",
+        "free_ram",
+        "total_ram",
+        "battery",
+        "charging",
+        "screen_width",
+        "screen_height",
+        "family"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Calculator info",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "copy_file",
+    "description": "Copy a document on the calculator to a new full path ending in .tns. An existing document at the target is replaced only with overwrite: true.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Calculator path of the document to copy.",
+          "type": "string"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Replace an existing document at `to`.",
+          "type": "boolean"
+        },
+        "to": {
+          "description": "Full calculator path of the copy, ending in .tns.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "from": {
+          "description": "Source path.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Target path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Copy file",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_folder",
+    "description": "Create a folder on the calculator. Its parent folder must exist.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Calculator path, e.g. \"/School\" or \"/School/notes.tns\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "The calculator path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Create folder",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_file",
+    "description": "Delete a document from the calculator. This cannot be undone: delete only what the user asked you to delete or what you created yourself.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Calculator path, e.g. \"/School\" or \"/School/notes.tns\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "The calculator path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Delete file",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_folder",
+    "description": "Delete an empty folder from the calculator. Folders with contents are refused; there is no recursive delete.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Calculator path, e.g. \"/School\" or \"/School/notes.tns\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "The calculator path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Delete folder",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "download_file",
+    "description": "Copy a file from the calculator to this computer, unchanged. local_path must be absolute; if it is an existing folder, the file is saved inside it under its calculator name. An existing local file is replaced only with overwrite: true. Nothing else on this computer is touched.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "local_path": {
+          "description": "Absolute local path to save to, or an existing local folder to save into under the calculator name.",
+          "type": "string"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Replace an existing local file.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "Calculator path of the file, e.g. \"/School/notes.tns\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "local_path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "local_path": {
+          "description": "Where it was saved.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Calculator path it came from.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "local_path",
+        "size"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Download file",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_calculators",
+    "description": "List the TI-Nspire calculators connected to this computer, with the index, USB port, ID and name that the `device` parameter of the other tools accepts. A calculator that cannot be used has a `message` saying why and how to fix it. Only needed when several calculators are connected or a tool reports a connection problem.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "CalculatorSummary": {
+          "description": "A connected calculator.",
+          "properties": {
+            "id": {
+              "description": "Unique calculator ID, once the calculator has been opened.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "index": {
+              "description": "Position in this list; a valid `device` value.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "message": {
+              "description": "What is wrong and how to fix it, when the calculator is not usable.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "Model, e.g. \"TI-Nspire CX II-T CAS\", once opened.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mount": {
+              "description": "Where the nspired daemon mounted it as a folder, if it did.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Calculator name (or the USB product name until it has been opened).",
+              "type": "string"
+            },
+            "os_version": {
+              "description": "OS version, once opened.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "port": {
+              "description": "USB port, e.g. \"usb:1-9\"; a valid `device` value.",
+              "type": "string"
+            },
+            "state": {
+              "description": "ready, available or opening: usable. leased: held by TI's software. Otherwise see `message`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "index",
+            "port",
+            "id",
+            "name",
+            "model",
+            "os_version",
+            "state",
+            "message",
+            "mount"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "calculators": {
+          "description": "One entry per calculator, in index order.",
+          "items": {
+            "$ref": "#/$defs/CalculatorSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "calculators"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "List calculators",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_files",
+    "description": "List the documents and folders in a calculator folder. Paths are absolute; / is the handheld's \"My Documents\". With recursive: true, everything below the folder is listed too.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "default": "/",
+          "description": "Folder to list, e.g. \"/\" or \"/School\".",
+          "type": "string"
+        },
+        "recursive": {
+          "default": false,
+          "description": "Also list every folder below it.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "Entry": {
+          "description": "A file or folder.",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/Kind",
+              "description": "\"file\" or \"folder\"."
+            },
+            "modified": {
+              "description": "Last modification time (UTC, ISO 8601), or null when the calculator's clock was not set.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "Full calculator path.",
+              "type": "string"
+            },
+            "size": {
+              "description": "Size in bytes (0 for folders).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "kind",
+            "size",
+            "modified"
+          ],
+          "type": "object"
+        },
+        "Kind": {
+          "enum": [
+            "file",
+            "folder"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entries": {
+          "description": "Its entries (and, when recursive, everything below), folders before their contents.",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "The folder listed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "List files",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_keys",
+    "description": "List every key name press_keys accepts, and the characters type_text can type.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "keys": {
+          "description": "Every name press_keys accepts (case-insensitive), in keypad order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type_text_characters": {
+          "description": "What type_text can type.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "keys",
+        "type_text_characters"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "List key names",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "press_keys",
+    "description": "Press keys on the handheld, in order, as if the user pressed them. Names are case-insensitive: ESC, ENTER, HOME (on/home), MENU, TAB, SHIFT_TAB, UP, DOWN, LEFT, RIGHT, CLICK (touchpad centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all 196. At most 200 keys per call. Take a screenshot afterwards: the screen can take a few seconds to update. Never use keys to end Press-to-Test or change exam settings.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keys": {
+          "description": "Key names in the order to press them, e.g. [\"HOME\", \"DOWN\", \"ENTER\"].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "pressed": {
+          "description": "Number of key presses sent.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pressed"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Press keys",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_document",
+    "description": "Read a .tns document on the calculator and return what it contains, page by page: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored variables. Graphs and statistics pages are named but not rendered. Password-protected documents are refused.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Calculator path, e.g. \"/School\" or \"/School/notes.tns\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "CalcEntry": {
+          "description": "One Calculator history entry.",
+          "properties": {
+            "input": {
+              "description": "What was entered, as linear text.",
+              "type": "string"
+            },
+            "result": {
+              "description": "The result shown (empty if none).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "input",
+            "result"
+          ],
+          "type": "object"
+        },
+        "Content": {
+          "description": "The previewable content of a pane.",
+          "oneOf": [
+            {
+              "description": "Notes text, paragraphs separated by newlines.",
+              "properties": {
+                "text": {
+                  "description": "The text.",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "notes",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Question text (answers are not shown).",
+              "properties": {
+                "text": {
+                  "description": "The text.",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "question",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Calculator history, oldest first.",
+              "properties": {
+                "history": {
+                  "description": "Entries.",
+                  "items": {
+                    "$ref": "#/$defs/CalcEntry"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "const": "calculator",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "history"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A Python program.",
+              "properties": {
+                "name": {
+                  "description": "Program file name, e.g. \"hello.py\".",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "Source code, or null if the document lacks it.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "python",
+                  "type": "string"
+                },
+                "unsaved_changes": {
+                  "description": "The editor had unsaved changes.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "source",
+                "unsaved_changes"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A TI-Basic program or function.",
+              "properties": {
+                "kind": {
+                  "description": "\"Prgm\" or \"Func\".",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Name.",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "Last stored definition.",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "ti_basic",
+                  "type": "string"
+                },
+                "visibility": {
+                  "description": "\"LibPub\", \"LibPriv\" or empty.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "kind",
+                "visibility",
+                "source"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A Lua script.",
+              "properties": {
+                "api_level": {
+                  "description": "Lua API level, e.g. \"2.7\".",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "Source code.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Script title.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "lua",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "title",
+                "api_level",
+                "source"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Lists & Spreadsheet columns.",
+              "properties": {
+                "columns": {
+                  "description": "Columns in order.",
+                  "items": {
+                    "$ref": "#/$defs/SheetColumn"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "const": "spreadsheet",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "columns"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Nothing to show beyond the application (graphs, statistics, shells).",
+              "properties": {
+                "type": {
+                  "const": "none",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Page": {
+          "description": "A page; split pages have several panes.",
+          "properties": {
+            "number": {
+              "description": "Page number as the handheld shows it, e.g. \"1.2\".",
+              "type": "string"
+            },
+            "panes": {
+              "description": "Applications on the page.",
+              "items": {
+                "$ref": "#/$defs/Pane"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "number",
+            "panes"
+          ],
+          "type": "object"
+        },
+        "Pane": {
+          "description": "One application on a page.",
+          "properties": {
+            "app": {
+              "description": "Application, e.g. \"Notes\", \"Python\", \"Calculator\", \"Graphs & Geometry\".",
+              "type": "string"
+            },
+            "content": {
+              "$ref": "#/$defs/Content",
+              "description": "What can be shown of it."
+            }
+          },
+          "required": [
+            "app",
+            "content"
+          ],
+          "type": "object"
+        },
+        "Problem": {
+          "description": "A problem: pages sharing one set of variables.",
+          "properties": {
+            "pages": {
+              "description": "Pages in order.",
+              "items": {
+                "$ref": "#/$defs/Page"
+              },
+              "type": "array"
+            },
+            "variables": {
+              "description": "Variables stored in the problem.",
+              "items": {
+                "$ref": "#/$defs/Variable"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "pages",
+            "variables"
+          ],
+          "type": "object"
+        },
+        "SheetCell": {
+          "description": "A spreadsheet cell.",
+          "properties": {
+            "formula": {
+              "description": "Cell formula.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "row": {
+              "description": "Row, from 1.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "value": {
+              "description": "Value.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "row",
+            "formula",
+            "value"
+          ],
+          "type": "object"
+        },
+        "SheetColumn": {
+          "description": "A spreadsheet column.",
+          "properties": {
+            "cells": {
+              "description": "Stored cells.",
+              "items": {
+                "$ref": "#/$defs/SheetCell"
+              },
+              "type": "array"
+            },
+            "formula": {
+              "description": "Column formula.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "letter": {
+              "description": "Column letter: A, B, ..., AA.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The list variable the column is bound to.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "letter",
+            "name",
+            "formula",
+            "cells"
+          ],
+          "type": "object"
+        },
+        "Variable": {
+          "description": "A stored variable.",
+          "properties": {
+            "kind": {
+              "description": "\"list\", \"matrix\", \"number\", \"string\", \"function\", \"program\" or \"other\".",
+              "type": "string"
+            },
+            "name": {
+              "description": "Name.",
+              "type": "string"
+            },
+            "params": {
+              "description": "Parameters of functions and programs.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "value": {
+              "description": "Value as linear TI math text; programs and functions one line per line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "kind",
+            "value",
+            "params"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "The document's path on the calculator.",
+          "type": "string"
+        },
+        "problems": {
+          "description": "Problems in order. Each has its own variables; its pages are numbered problem.page (1.1, 1.2, ...).",
+          "items": {
+            "$ref": "#/$defs/Problem"
+          },
+          "type": "array"
+        },
+        "read_only": {
+          "description": "The author marked the document read-only.",
+          "type": "boolean"
+        },
+        "saved_by": {
+          "description": "Software that last saved it, e.g. \"6.4.0.74 CAS\", when recorded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warnings": {
+          "description": "Oddities found while reading (damaged entries, missing sources).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "saved_by",
+        "read_only",
+        "problems",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Read document",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rename",
+    "description": "Move or rename a document or folder on the calculator. `to` is the full new path; it must not exist yet.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Current calculator path.",
+          "type": "string"
+        },
+        "to": {
+          "description": "New calculator path (full path, including the name).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "from": {
+          "description": "Source path.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Target path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Rename or move",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "screenshot",
+    "description": "Capture the calculator's screen as a PNG image: see what the handheld shows, check the result of key presses, read a dialog or a program's output.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Screenshot",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "type_text",
+    "description": "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is pressed. At most 500 characters. To put a program on the calculator use write_python_program.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Text to type.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "pressed": {
+          "description": "Number of key presses sent.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pressed"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Type text",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "upload_file",
+    "description": "Send a .tns document from this computer to the calculator, unchanged. local_path is the absolute path of the document; remote_path is an existing calculator folder (the document keeps its name) or the full target path ending in .tns. An existing document is replaced only with overwrite: true. For Python source or plain text use write_python_program or write_notes.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "local_path": {
+          "description": "Absolute local path of a .tns document.",
+          "type": "string"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Replace an existing document.",
+          "type": "boolean"
+        },
+        "remote_path": {
+          "default": "/",
+          "description": "An existing calculator folder (the document keeps its name), or the full target path ending in .tns.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "local_path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "Its calculator path.",
+          "type": "string"
+        },
+        "replaced": {
+          "description": "Whether it replaced an existing document.",
+          "type": "boolean"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "replaced"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Upload file",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "write_notes",
+    "description": "Create a Notes document from plain text and save it on the calculator as <folder>/<title>.tns (characters not allowed in names become _). The title is the first, title-styled line; each line of text becomes a paragraph. An existing document is replaced only with overwrite: true.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "default": "/",
+          "description": "Calculator folder to save in.",
+          "type": "string"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Replace an existing document of the same name.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "Body text; each line becomes a paragraph.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Title: the first line of the page, and the document name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "Its calculator path.",
+          "type": "string"
+        },
+        "replaced": {
+          "description": "Whether it replaced an existing document.",
+          "type": "boolean"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "replaced"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Write Notes document",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "write_python_program",
+    "description": "Turn Python source into a TI-Nspire Python document and save it on the calculator as <folder>/<name>.tns, ready to open and run in the handheld's Python app. Python runs on the CX II family only (TI's MicroPython; modules such as math, random, time, ti_system, ti_plotlib and ti_draw; no pip packages). With module: true the document goes to /PyLib (created if missing) so other programs can import it by name. An existing document is replaced only with overwrite: true.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "description": "Calculator folder to save in. Default \"/\" for programs and \"/PyLib\" for modules.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "module": {
+          "default": false,
+          "description": "Save as a module in /PyLib (created if missing) so other programs can import it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Program name: letters, digits and _, not starting with a digit. Names the document and the import.",
+          "type": "string"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Replace an existing document of the same name.",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Python source code.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "description": "Its calculator path.",
+          "type": "string"
+        },
+        "replaced": {
+          "description": "Whether it replaced an existing document.",
+          "type": "boolean"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "replaced"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Write Python program",
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  }
+]

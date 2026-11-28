@@ -1,0 +1,142 @@
+//! Simulated calculators behind the real server, and a client talking to it over an in-memory transport.
+
+#![allow(dead_code, missing_docs)]
+
+use std::path::PathBuf;
+
+use nspire_link::{Calculator, Device, Options, TimeSource};
+use nspire_mcp::{Backend, NspireServer};
+use nspire_sim::{Model, SimCalculator, Timestamps};
+use nspired::{ConnectError, DeviceState, DeviceSummary, Selector};
+use rmcp::ServiceExt;
+use rmcp::model::{CallToolRequestParams, CallToolResult};
+use rmcp::service::{RoleClient, RunningService};
+use serde_json::{Value, json};
+
+/// File times of the simulated calculators: 2025-11-17T17:20:00Z.
+pub const EPOCH: u32 = 1_763_400_000;
+
+/// One simulated calculator as the daemon would report it. The first two hex digits of `id` must be the
+/// model's product ID (`1C` CX II CAS family, `10` CX), as on real handhelds.
+#[derive(Clone)]
+pub struct SimDevice {
+	pub sim: SimCalculator,
+	pub summary: DeviceSummary,
+}
+
+impl SimDevice {
+	pub fn new(model: Model, port: &str, id: &str) -> SimDevice {
+		let profile = model.profile().with_device_id(id);
+		let summary = DeviceSummary {
+			id: Some(id.to_owned()),
+			port: port.to_owned(),
+			name: profile.name.clone(),
+			model: Some(model.label().to_owned()),
+			os_version: None,
+			state: DeviceState::Ready,
+			message: None,
+			mount: Some(PathBuf::from(format!("/run/media/user/{}", profile.name))),
+			product_id: profile.usb_product_id,
+		};
+		let sim = SimCalculator::new(profile);
+		sim.set_timestamps(Timestamps::Calendar(EPOCH));
+		SimDevice { sim, summary }
+	}
+}
+
+/// Calculators from the simulator, selected with nspired's own rules.
+#[derive(Clone)]
+pub struct SimBackend {
+	pub devices: Vec<SimDevice>,
+}
+
+impl Backend for SimBackend {
+	fn list_devices(&self) -> Result<Vec<DeviceSummary>, ConnectError> {
+		Ok(self.devices.iter().map(|d| d.summary.clone()).collect())
+	}
+
+	fn connect(&self, selector: &Selector) -> Result<Box<dyn Calculator>, ConnectError> {
+		let list = self.list_devices()?;
+		let d = nspired::select(&list, selector)?;
+		if let Some(e) = nspired::state_error(d) {
+			return Err(e);
+		}
+		let sim = &self
+			.devices
+			.iter()
+			.find(|x| x.summary.port == d.port)
+			.expect("listed")
+			.sim;
+		let transport = sim.reopen().map_err(|e| ConnectError::Link(e.into()))?;
+		let opts = Options {
+			time: TimeSource::Fixed(EPOCH),
+			..Options::default()
+		};
+		Ok(Box::new(Device::connect_with(transport, opts)?))
+	}
+}
+
+/// A CX II-T CAS on usb:1-1.
+pub fn cx2() -> SimDevice {
+	SimDevice::new(Model::NspireCx2TCas, "usb:1-1", "1C04AB1234567890ABCDEF01234")
+}
+
+/// A classic CX on usb:1-2.
+pub fn cx() -> SimDevice {
+	SimDevice::new(Model::NspireCx, "usb:1-2", "1001CD123456789012345678")
+}
+
+pub type Client = RunningService<RoleClient, ()>;
+
+/// The server over `devices`, and a client connected to it.
+pub async fn start(devices: &[SimDevice]) -> Client {
+	let (server_io, client_io) = tokio::io::duplex(1 << 20);
+	let server = NspireServer::new(SimBackend {
+		devices: devices.to_vec(),
+	});
+	tokio::spawn(async move {
+		if let Ok(running) = server.serve(server_io).await {
+			let _ = running.waiting().await;
+		}
+	});
+	().serve(client_io).await.expect("client connects")
+}
+
+pub async fn call(client: &Client, tool: &str, args: Value) -> CallToolResult {
+	let mut params = CallToolRequestParams::new(tool.to_owned());
+	if let Value::Object(m) = args {
+		params = params.with_arguments(m);
+	}
+	client.call_tool(params).await.expect("the call reaches the server")
+}
+
+pub fn text(r: &CallToolResult) -> String {
+	r.content
+		.iter()
+		.filter_map(|c| c.as_text().map(|t| t.text.clone()))
+		.collect::<Vec<_>>()
+		.join("\n")
+}
+
+/// The structured result of a successful call.
+pub async fn ok(client: &Client, tool: &str, args: Value) -> Value {
+	let r = call(client, tool, args.clone()).await;
+	assert_ne!(r.is_error, Some(true), "{tool} {args} failed: {}", text(&r));
+	r.structured_content.clone().unwrap_or(Value::Null)
+}
+
+/// The message of a failed call.
+pub async fn err(client: &Client, tool: &str, args: Value) -> String {
+	let r = call(client, tool, args.clone()).await;
+	assert_eq!(
+		r.is_error,
+		Some(true),
+		"{tool} {args} should fail, got {:?}",
+		r.structured_content
+	);
+	text(&r)
+}
+
+pub fn no_args() -> Value {
+	json!({})
+}
