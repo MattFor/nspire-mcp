@@ -690,7 +690,9 @@ impl NspireServer {
 		description = "Turn Python source into a TI-Nspire Python document and save it on the calculator as \
 		               <folder>/<name>.tns, ready to open and run in the handheld's Python app. Python runs on the \
 		               CX II family only (TI's MicroPython; modules such as math, random, time, ti_system, ti_plotlib \
-		               and ti_draw; no pip packages). With module: true the document goes to /PyLib (created if \
+		               and ti_draw; no pip packages). Prefer text output: a program that draws and then waits for \
+		               a key (show_plot(), a get_key() loop) can stop the handheld answering over USB until a key is \
+		               pressed on it. With module: true the document goes to /PyLib (created if \
 		               missing) so other programs can import it by name. An existing document is replaced only with \
 		               overwrite: true.",
 		annotations(title = "Write Python program", read_only_hint = false, open_world_hint = false)

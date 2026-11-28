@@ -17,9 +17,10 @@ The nspire-mcp tools reach a TI-Nspire handheld over USB. Calculator paths are a
 ## Put a Python program on the calculator and run it
 
 1. `write_python_program` with a name made of letters, digits and `_`. Python needs a CX II (`calculator_info` family `cx_ii`).
-2. Open it on the handheld: `press_keys ["HOME", "TAB", "TWO", "ENTER"]` opens Browse (TAB moves to the Documents column, TWO selects Browse, ENTER opens it). Move with `DOWN`/`UP`; `RIGHT` expands a folder and steps into it; `ENTER` on a document opens it.
+2. Open it on the handheld. If a "Document Received" dialog shows (it can appear on the next `HOME`), `ENTER` on its Open button opens the document. Otherwise `press_keys ["HOME", "TWO"]` opens Browse: it appears a few seconds later, so take a screenshot before any other key (an extra `ENTER` can land on New and create a document). Move with `DOWN`/`UP`; `RIGHT` expands a folder and steps into it; `ENTER` on a document opens it.
 3. Run it from the editor's menu: `MENU`, then the digit shown beside Run, then the digit beside Run in the submenu. The menu works where `CTRL_R` did nothing in testing.
-4. `screenshot` until the output appears. Run saves the document first and the handheld can stay busy for a while, ignoring keys; wait with screenshots rather than pressing more keys. Report what the screen shows, not what you expected.
+4. Prefer programs that print text. A program that draws and then waits (`ti_plotlib`'s `show_plot()`, a `get_key()` loop) can leave the handheld not answering USB at all: no screenshot, no file listing, and key presses are accepted but change nothing (seen for over ten minutes on a CX II-T CAS, OS 6.4). Tell the user before you run one; someone may have to press a key on the handheld.
+5. `screenshot` until the output appears. Run saves the document first and the handheld can stay busy for a while, ignoring keys; wait with screenshots rather than pressing more keys. Report what the screen shows, not what you expected.
 
 A module for other programs to `import` is `write_python_program` with `module: true` (saved in `/PyLib`).
 
