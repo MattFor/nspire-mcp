@@ -23,6 +23,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,12 +41,25 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      - name: Shell
+        run: |
+          curl -fsSL -o shfmt https://github.com/mvdan/sh/releases/download/v3.14.0/shfmt_v3.14.0_linux_amd64
+          sudo install shfmt /usr/local/bin/
+          shellcheck .github/bump-version
+          shfmt -d -i 4 -ci -bn .github/bump-version
+
       - name: Prettier
         run: npx --yes prettier@3.9.6 --check .
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: nspire-mcp/Cargo.toml
+          arguments: --all-features --config nspire-mcp/deny.toml
 
   test:
     name: Tests (${{ matrix.rust }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
