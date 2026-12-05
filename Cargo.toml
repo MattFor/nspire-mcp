@@ -1,6 +1,7 @@
 [package]
 name = "nspire-mcp"
-version = "0.1.0"
+# Nothing released yet: `release 0.1.0` needs a lower version to bump from.
+version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses."
