@@ -39,19 +39,8 @@ pub fn parent(path: &str) -> &str {
 }
 
 /// Whether `name` reads "Exit Test Mode" (with or without `.tns`), ignoring case, spaces and punctuation: the
-/// document TI's computer software sends to end Press-to-Test on a handheld.
-pub fn is_exit_test_mode(name: &str) -> bool {
-	let letters: String = name
-		.chars()
-		.filter(|c| c.is_alphanumeric())
-		.flat_map(char::to_lowercase)
-		.collect();
-	let mut stem = letters.as_str();
-	while let Some(s) = stem.strip_suffix("tns") {
-		stem = s;
-	}
-	stem == "exittestmode"
-}
+/// document TI's computer software sends to end Press-to-Test on a handheld. nspire-link refuses to write it too.
+pub use nspire_link::path::is_exit_test_mode;
 
 /// Refuse to create anything at `path` (normalised) whose name could end Press-to-Test.
 pub fn guard(path: &str) -> Result<(), String> {
