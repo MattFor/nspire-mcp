@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The tool call, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Calculator
+      description: Model and OS version, for example "TI-Nspire CX II CAS, OS 6.2". The calculator_info tool shows both.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      description: The client and its version, for example "Claude Code 2.1".
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution, the output of `nspire-mcp --version`, and whether `nspired` runs.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Tool result or error
+      description: The text the tool returned, or the client's log of the call.
+      render: text

@@ -55,6 +55,10 @@ Other clients, every tool and the safety rules: [docs/usage.md](docs/usage.md).
 
 `cargo build --release`, then `cargo test`. The tests and the hardware session: [docs/install.md](docs/install.md).
 
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 <!-- TODO(user): ## Disclosure, in your own words, if you choose to add one. -->
 
 ## License
