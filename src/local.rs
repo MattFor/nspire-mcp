@@ -2,7 +2,7 @@
 //! `download_file`.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Largest file `upload_file` reads: more than any calculator's storage.
@@ -36,7 +36,18 @@ pub fn read(path: &Path) -> Result<Vec<u8>, String> {
 			meta.len()
 		));
 	}
-	fs::read(path).map_err(|e| io(path, &e))
+	// Capped: the file may grow after the size check.
+	let mut data = Vec::new();
+	fs::File::open(path)
+		.and_then(|f| f.take(MAX_UPLOAD + 1).read_to_end(&mut data))
+		.map_err(|e| io(path, &e))?;
+	if data.len() as u64 > MAX_UPLOAD {
+		return Err(format!(
+			"{} grew past {MAX_UPLOAD} bytes while it was read.",
+			path.display()
+		));
+	}
+	Ok(data)
 }
 
 /// Where `download_file` saves `name`: inside `path` if that is a folder, else at `path`.
@@ -77,7 +88,13 @@ pub fn write(path: &Path, data: &[u8], overwrite: bool) -> Result<(), String> {
 		.map(|n| n.to_string_lossy().into_owned())
 		.unwrap_or_default();
 	let tmp = path.with_file_name(format!(".{name}.nspire-mcp-partial"));
-	fs::write(&tmp, data)
+	// A leftover (or a symlink someone planted at this name) goes first; create_new never follows a symlink.
+	let _ = fs::remove_file(&tmp);
+	fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.open(&tmp)
+		.and_then(|mut f| f.write_all(data))
 		.and_then(|()| fs::rename(&tmp, path))
 		.map_err(|e| {
 			let _ = fs::remove_file(&tmp);
@@ -110,5 +127,18 @@ mod tests {
 		);
 		assert!(read(&d).is_err());
 		assert_eq!(fs::read_dir(&d).expect("list").count(), 1, "no partial files left");
+	}
+
+	#[test]
+	fn replacing_never_writes_through_a_planted_symlink() {
+		let dir = tempfile::tempdir().expect("tempdir");
+		let victim = dir.path().join("victim");
+		fs::write(&victim, b"keep").expect("victim");
+		let f = dir.path().join("a.tns");
+		std::os::unix::fs::symlink(&victim, dir.path().join(".a.tns.nspire-mcp-partial")).expect("symlink");
+		write(&f, b"new", true).expect("replace");
+		assert_eq!(fs::read(&victim).expect("victim"), b"keep");
+		assert_eq!(fs::read(&f).expect("written"), b"new");
+		assert!(!fs::symlink_metadata(&f).expect("meta").file_type().is_symlink());
 	}
 }
