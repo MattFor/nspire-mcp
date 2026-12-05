@@ -29,7 +29,7 @@ rules below.
 ## Tools
 
 | Tool                                 | What it does                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------ |
+|--------------------------------------|--------------------------------------------------------------------------|
 | `list_calculators`                   | Connected calculators with the index, port, ID and name `device` accepts |
 | `calculator_info`                    | Model, OS version, storage, RAM, battery, screen size                    |
 | `list_files`                         | A folder's documents and folders, optionally everything below it         |

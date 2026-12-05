@@ -1,2 +1,4 @@
 tests/snapshots/
 Cargo.lock
+# Markdown is laid out by mdfmt (JetBrains style), not prettier.
+*.md
