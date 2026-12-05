@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.MattFor/nspire-mcp",
-  "description": "MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses.",
-  "title": "TI-Nspire",
+  "description": "Lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and keys",
+  "title": "Nspire MCP",
   "repository": {
     "url": "https://github.com/MattFor/nspire-mcp",
     "source": "github"

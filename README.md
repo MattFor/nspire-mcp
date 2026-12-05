@@ -5,8 +5,6 @@
 
 MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses.
 
-<!-- mcp-name: io.github.MattFor/nspire-mcp -->
-
 ![A TI-Nspire CX II-T CAS showing readme_plot.py in its Python editor, a program an agent wrote through nspire-mcp](docs/images/python-editor.png)
 
 An agent put that program on the handheld with one `write_python_program` call (a name and the Python source),
@@ -39,6 +37,8 @@ git clone https://github.com/MattFor/nspire-driver
 git clone https://github.com/MattFor/nspire-mcp
 cargo install --locked --path nspire-mcp
 ```
+
+MCP Registry name: `mcp-name: io.github.MattFor/nspire-mcp`
 
 ## Usage
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run by `release` with the new version: server.json names it twice, for the server and for its crate.
+set -eu
+cd "$(dirname "$0")/.."
+sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$1\"/" server.json
