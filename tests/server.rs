@@ -852,9 +852,24 @@ async fn types_text() {
 		e.contains("'_'") && e.contains("character 3") && e.contains("Nothing was typed"),
 		"{e}"
 	);
-	let e = err(&client, "type_text", json!({ "text": "a".repeat(501) })).await;
-	assert!(e.contains("500"), "{e}");
+	let e = err(&client, "type_text", json!({ "text": "a".repeat(201) })).await;
+	assert!(e.contains("200"), "{e}");
 	assert_eq!(d.sim.keys().len(), 5);
+}
+
+#[tokio::test]
+async fn keys_are_paced_across_calls() {
+	let d = cx2();
+	let client = start(std::slice::from_ref(&d)).await;
+	let start = d.sim.now();
+	let wall = std::time::Instant::now();
+	ok(&client, "press_keys", json!({ "keys": vec!["ONE"; 200] })).await;
+	// The next call opens the handheld again and types at once.
+	ok(&client, "type_text", json!({ "text": "x".repeat(200) })).await;
+	ok(&client, "press_keys", json!({ "keys": ["ESC"] })).await;
+	assert_eq!((d.sim.key_bursts(), d.sim.keys().len()), (0, 401));
+	assert!(d.sim.now() - start >= nspire_link::KEY_PAUSE * 400);
+	assert!(wall.elapsed() < std::time::Duration::from_secs(20), "simulated time");
 }
 
 // ----- faults -----

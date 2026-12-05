@@ -18,8 +18,9 @@ use crate::{errors, local, paths};
 
 /// Most keys one `press_keys` call presses.
 const MAX_KEYS: usize = 200;
-/// Longest text one `type_text` call types.
-const MAX_TEXT: usize = 500;
+/// Longest text one `type_text` call types: keys go 250 ms apart, so a call stays under a minute, a common
+/// client timeout.
+const MAX_TEXT: usize = 200;
 /// Longest document name `write_notes` derives from a title, in characters.
 const MAX_TITLE_NAME: usize = 60;
 
@@ -220,7 +221,7 @@ struct KeysArgs {
 #[serde(deny_unknown_fields)]
 struct TextArgs {
 	/// Text to type.
-	#[schemars(length(min = 1, max = 500))]
+	#[schemars(length(min = 1, max = 200))]
 	text: String,
 	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
 	device: Option<String>,
@@ -861,8 +862,9 @@ impl NspireServer {
 		               centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, \
 		               EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name \
 		               such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all \
-		               196. At most 200 keys per call. Take a screenshot afterwards: the screen can take a few seconds \
-		               to update. Never use keys to end Press-to-Test or change exam settings.",
+		               196. At most 200 keys per call. Keys go 250 ms apart, as TI's software sends them, so 200 keys \
+		               take 50 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never \
+		               use keys to end Press-to-Test or change exam settings.",
 		annotations(title = "Press keys", read_only_hint = false, open_world_hint = false)
 	)]
 	async fn press_keys(&self, Parameters(a): Parameters<KeysArgs>) -> Result<Json<Pressed>, String> {
@@ -877,7 +879,8 @@ impl NspireServer {
 		description = "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or \
 		               an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" \
 		               $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is \
-		               pressed. At most 500 characters. To put a program on the calculator use write_python_program.",
+		               pressed. At most 200 characters, one key each, 250 ms apart: 200 characters take 50 s. To put \
+		               a program on the calculator use write_python_program.",
 		annotations(title = "Type text", read_only_hint = false, open_world_hint = false)
 	)]
 	async fn type_text(&self, Parameters(a): Parameters<TextArgs>) -> Result<Json<Pressed>, String> {

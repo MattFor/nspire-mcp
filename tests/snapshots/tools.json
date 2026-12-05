@@ -603,7 +603,7 @@
   },
   {
     "name": "press_keys",
-    "description": "Press keys on the handheld, in order, as if the user pressed them. Names are case-insensitive: ESC, ENTER, HOME (on/home), MENU, TAB, SHIFT_TAB, UP, DOWN, LEFT, RIGHT, CLICK (touchpad centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all 196. At most 200 keys per call. Take a screenshot afterwards: the screen can take a few seconds to update. Never use keys to end Press-to-Test or change exam settings.",
+    "description": "Press keys on the handheld, in order, as if the user pressed them. Names are case-insensitive: ESC, ENTER, HOME (on/home), MENU, TAB, SHIFT_TAB, UP, DOWN, LEFT, RIGHT, CLICK (touchpad centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all 196. At most 200 keys per call. Keys go 250 ms apart, as TI's software sends them, so 200 keys take 50 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never use keys to end Press-to-Test or change exam settings.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1185,7 +1185,7 @@
   },
   {
     "name": "type_text",
-    "description": "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is pressed. At most 500 characters. To put a program on the calculator use write_python_program.",
+    "description": "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is pressed. At most 200 characters, one key each, 250 ms apart: 200 characters take 50 s. To put a program on the calculator use write_python_program.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1199,7 +1199,7 @@
         },
         "text": {
           "description": "Text to type.",
-          "maxLength": 500,
+          "maxLength": 200,
           "minLength": 1,
           "type": "string"
         }
