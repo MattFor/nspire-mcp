@@ -1,6 +1,6 @@
 [package]
 name = "nspire-mcp"
-# Nothing released yet: `release 0.1.0` needs a lower version to bump from.
+# Nothing released yet: the first release, `release 1.0.0`, needs a lower version to bump from.
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
