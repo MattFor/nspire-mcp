@@ -16,23 +16,46 @@ pub enum Stop {
 	TooLong(Duration),
 }
 
-/// A call the server stopped.
-pub fn stopped(s: Stop) -> String {
+/// What stopped a call, in one sentence.
+pub fn why(s: Stop) -> String {
 	match s {
-		Stop::Cancelled => "The call was cancelled. The calculator is free for the next call.".into(),
+		Stop::Cancelled => "The call was cancelled.".into(),
 		Stop::Silent(t) => format!(
-			"The calculator said nothing for {}, so the call was stopped before the client's time limit. It may \
-			 show a dialog, run a program or be asleep: take a screenshot, press ESC if a dialog is open, then retry. \
-			 If it stays silent, ask the user to press a key on the handheld or to replug the USB cable.",
+			"The calculator said nothing for {}, so the call was stopped before the client's time limit.",
 			secs(t)
 		),
 		Stop::TooLong(t) => format!(
-			"The call was stopped after {}, before the client's time limit, and may be half done: check with \
-			 list_files or a screenshot. Retry with less work in one call (fewer keys, a smaller folder). If the \
-			 calculator is slow to answer, take a screenshot: it may show a dialog (ESC closes it).",
+			"The call was stopped after {}, before the client's time limit.",
 			secs(t)
 		),
 	}
+}
+
+/// A call the server stopped.
+pub fn stopped(s: Stop) -> String {
+	let next = match s {
+		Stop::Cancelled => "The calculator is free for the next call.",
+		Stop::Silent(_) => {
+			"It may show a dialog, run a program or be asleep: take a screenshot, press ESC if a dialog is open, \
+			 then retry. If it stays silent, ask the user to press a key on the handheld or to replug the USB cable."
+		}
+		Stop::TooLong(_) => {
+			"It may be half done: check with list_files or a screenshot. Retry with less work in one call (fewer \
+			 keys, a smaller folder). If the calculator is slow to answer, take a screenshot: it may show a dialog \
+			 (ESC closes it)."
+		}
+	};
+	format!("{} {next}", why(s))
+}
+
+/// Keys stopped by `reason` while key `tried` of `n` went out: the ones before it reached the handheld, that one
+/// may have.
+pub fn keys_cut(reason: &str, tried: usize, n: usize) -> String {
+	format!(
+		"{reason} {} of {n} keys reached the handheld, and key {tried} may have too. Do not send them again: take a \
+		 screenshot to see what the handheld shows, then send only the keys that are left.",
+		tried - 1
+	)
 }
 
 /// "40 s", or "0.3 s" for part of a second.

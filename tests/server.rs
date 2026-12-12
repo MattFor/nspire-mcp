@@ -1097,3 +1097,90 @@ async fn long_documents_are_cut_unless_asked() {
 	let e = err(&client, "read_document", json!({ "path": "/long.tns", "page": "2.1" })).await;
 	assert!(e.contains("no page 2.1; its pages are 1.1"), "{e}");
 }
+
+/// Limits that stop a call after `budget` (queue wait: half of it).
+fn budget(ms: u64) -> nspire_mcp::Limits {
+	nspire_mcp::Limits {
+		budget: std::time::Duration::from_millis(ms),
+		queue: std::time::Duration::from_millis(ms / 2),
+		..nspire_mcp::Limits::default()
+	}
+}
+
+/// The number in "N of 8 keys reached the handheld".
+fn keys_reached(e: &str) -> usize {
+	e.split(" of 8 keys reached the handheld")
+		.next()
+		.and_then(|s| s.rsplit(' ').next())
+		.and_then(|n| n.parse().ok())
+		.unwrap_or_else(|| panic!("no key count in: {e}"))
+}
+
+#[tokio::test]
+async fn a_stopped_key_call_says_how_many_keys_went() {
+	let d = cx2();
+	d.sim.set_real_time(true);
+	let client = start_with(std::slice::from_ref(&d), budget(1200)).await;
+	let e = err(&client, "press_keys", json!({ "keys": vec!["UP"; 8] })).await;
+	let sure = keys_reached(&e);
+	let seen = d.sim.keys().len();
+	assert!(sure >= 1 && (sure..=sure + 1).contains(&seen), "{seen} keys seen: {e}");
+	assert!(
+		e.contains("stopped after 1.2 s")
+			&& e.contains(&format!("key {} may have too", sure + 1))
+			&& e.contains("Do not send them again")
+			&& !e.contains("Retry"),
+		"{e}"
+	);
+}
+
+#[tokio::test]
+async fn an_upload_is_bounded_until_its_data_moves() {
+	let d = cx2();
+	let client = start_with(std::slice::from_ref(&d), budget(600)).await;
+	let dir = tempfile::tempdir().expect("tempdir");
+	let file = dir.path().join("hw.tns");
+	fs::write(&file, nspire_tns::notes("T", "x").expect("notes")).expect("written");
+	d.hold_after_open.store(true, std::sync::atomic::Ordering::Relaxed);
+	let wall = std::time::Instant::now();
+	let e = err(&client, "upload_file", json!({ "local_path": file })).await;
+	assert!(e.contains("stopped after 0.6 s"), "{e}");
+	assert!(
+		wall.elapsed() < std::time::Duration::from_secs(3),
+		"{:?}",
+		wall.elapsed()
+	);
+	d.hold_after_open.store(false, std::sync::atomic::Ordering::Relaxed);
+	d.sim.release();
+	ok(&client, "upload_file", json!({ "local_path": file })).await;
+}
+
+#[tokio::test]
+async fn a_transfer_outlasts_the_budget_while_its_data_moves() {
+	let d = cx2();
+	let body: Vec<u8> = (0..300_000u32).map(|i| (i * 7) as u8).collect();
+	d.sim.add_file("/big.tns", &body).expect("added");
+	d.sim.set_real_time(true);
+	let client = start_with(std::slice::from_ref(&d), budget(1500)).await;
+	// The size comes after 1 s, the data 1 s later: past the budget, but moving.
+	d.sim.inject(Fault::SlowReplies {
+		service: 0x4060,
+		delay: std::time::Duration::from_secs(1),
+		count: 2,
+	});
+	let dir = tempfile::tempdir().expect("tempdir");
+	let wall = std::time::Instant::now();
+	let r = ok(
+		&client,
+		"download_file",
+		json!({ "path": "/big.tns", "local_path": dir.path().join("big.tns") }),
+	)
+	.await;
+	assert!(
+		wall.elapsed() > std::time::Duration::from_millis(1500),
+		"{:?}",
+		wall.elapsed()
+	);
+	assert_eq!(r["size"], body.len());
+	assert_eq!(fs::read(dir.path().join("big.tns")).expect("saved"), body);
+}

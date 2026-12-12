@@ -46,6 +46,6 @@ Every error message says what to do next; follow it. The usual ones:
 - No calculator: it is unplugged, switched off or asleep (it leaves USB when it sleeps). Ask the user to plug it in and press a key.
 - Permission denied: a udev rule is missing; the message has the commands, which the user runs (they need root).
 - Busy: another program holds the calculator (TI's software, another `nspire` command, the file manager). Retry when it is done; the nspired daemon shares the calculator between programs.
-- Stopped calls: a call ends after 40 s of silence from the calculator or 50 s in all, before the client gives up. Take a screenshot (a dialog or a running program holds it up; `ESC` closes a dialog), then retry with less work in one call. `press_keys` and `type_text` take at most 150 keys a call.
+- Stopped calls: a call ends after 40 s of silence from the calculator or 50 s in all, before the client gives up. Take a screenshot (a dialog or a running program holds it up; `ESC` closes a dialog), then retry with less work in one call. `press_keys` and `type_text` take at most 150 keys a call; when one stops early, it says how many keys reached the handheld: never send those again.
 - Several calculators: pass `device` with an index, port, ID or name from `list_calculators`.
 - Storage full: `calculator_info` shows free space; ask the user what may be deleted.

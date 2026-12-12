@@ -1,10 +1,11 @@
 //! The MCP tools.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
-use nspire_link::{Battery, Calculator, DirEntry, EntryKind, Error as LinkError, Family, Key, keys};
+use nspire_link::{Battery, Calculator, DirEntry, EntryKind, Error as LinkError, Family, Key, Progress, keys};
 use nspired::{DeviceState, Selector};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -39,7 +40,8 @@ const TYPEABLE: &str = "ASCII letters, digits, space, newline, tab, = < > ( ) , 
 pub struct Limits {
 	/// A call stops when the calculator has said nothing this long (TI's own software waits up to 62 s).
 	pub silence: Duration,
-	/// A call other than a file transfer stops this long after it came in. A transfer runs while data moves.
+	/// A call stops this long after it came in, unless it is a file transfer whose data has started to move: that
+	/// runs while data moves.
 	pub budget: Duration,
 	/// How long a call waits for the one before it (calls run one at a time).
 	pub queue: Duration,
@@ -71,7 +73,8 @@ pub struct NspireServer {
 struct Call {
 	started: Instant,
 	limits: Limits,
-	transfer: bool,
+	/// Set once a file transfer's data moves: from then on only silence and a cancel stop the call.
+	moving: Arc<AtomicBool>,
 	cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -82,11 +85,18 @@ impl Call {
 			Some(Stop::Cancelled)
 		} else if quiet >= self.limits.silence {
 			Some(Stop::Silent(self.limits.silence))
-		} else if !self.transfer && self.started.elapsed() >= self.limits.budget {
+		} else if !self.moving.load(Ordering::Relaxed) && self.started.elapsed() >= self.limits.budget {
 			Some(Stop::TooLong(self.limits.budget))
 		} else {
 			None
 		}
+	}
+
+	/// The progress callback of a file transfer. The driver calls it first when the data starts to move, so the
+	/// steps before (stat, the request) stay within the budget.
+	fn progress(&self) -> impl FnMut(Progress) + Send + 'static {
+		let moving = Arc::clone(&self.moving);
+		move |_| moving.store(true, Ordering::Relaxed)
 	}
 }
 
@@ -110,24 +120,15 @@ impl NspireServer {
 		self
 	}
 
-	fn start(&self, ctx: &RequestContext<RoleServer>, transfer: bool) -> Call {
+	/// A call bounded by [`Limits`].
+	fn call(&self, ctx: &RequestContext<RoleServer>) -> Call {
 		let ct = ctx.ct.clone();
 		Call {
 			started: Instant::now(),
 			limits: self.limits,
-			transfer,
+			moving: Arc::default(),
 			cancelled: Arc::new(move || ct.is_cancelled()),
 		}
-	}
-
-	/// A call bounded by every limit.
-	fn call(&self, ctx: &RequestContext<RoleServer>) -> Call {
-		self.start(ctx, false)
-	}
-
-	/// A file transfer: runs while data moves.
-	fn transfer(&self, ctx: &RequestContext<RoleServer>) -> Call {
-		self.start(ctx, true)
 	}
 
 	/// Run `f` on a blocking thread with exclusive use of the backend, once the call before it ended.
@@ -159,13 +160,14 @@ impl NspireServer {
 		.map_err(|e| format!("internal error: {e}"))?
 	}
 
-	/// Open the calculator `device` names and run `f` on it, stopping it at `call`'s limits.
-	async fn with_calc<T: Send + 'static>(
+	/// Open the calculator `device` names and run `f` on it, stopping it at `call`'s limits. A failure of `f`
+	/// comes with the stop that caused it, if one did.
+	async fn on_calc<T: Send + 'static>(
 		&self,
 		call: Call,
 		device: Option<String>,
 		f: impl FnOnce(&mut dyn Calculator) -> Result<T, String> + Send + 'static,
-	) -> Result<T, String> {
+	) -> Result<T, (String, Option<Stop>)> {
 		self.blocking(call.clone(), move |backend| {
 			let mut calc = backend
 				.connect(&Selector::from_option(device.as_deref()))
@@ -175,12 +177,47 @@ impl NspireServer {
 			calc.set_cancel(Some(Arc::new(move |quiet| {
 				call.stop(quiet).map(|s| w.set(s)).is_some()
 			})));
-			match (f(calc.as_mut()), why.get()) {
-				(Err(_), Some(&s)) => Err(errors::stopped(s)),
-				(r, _) => r,
-			}
+			Ok(f(calc.as_mut()).map_err(|e| (e, why.get().copied())))
 		})
 		.await
+		.map_err(|e| (e, None))?
+	}
+
+	/// [`NspireServer::on_calc`], where a stop replaces the error it caused.
+	async fn with_calc<T: Send + 'static>(
+		&self,
+		call: Call,
+		device: Option<String>,
+		f: impl FnOnce(&mut dyn Calculator) -> Result<T, String> + Send + 'static,
+	) -> Result<T, String> {
+		self.on_calc(call, device, f)
+			.await
+			.map_err(|(e, stop)| stop.map_or(e, errors::stopped))
+	}
+
+	/// Press `keys` on the calculator `device` names. A failure says how many went to the handheld, so that
+	/// they are not sent twice.
+	async fn press(
+		&self,
+		ctx: &RequestContext<RoleServer>,
+		device: Option<String>,
+		keys: Vec<Key>,
+	) -> Result<Json<Pressed>, String> {
+		let n = keys.len();
+		let tried = Arc::new(AtomicUsize::new(0));
+		let t = Arc::clone(&tried);
+		self.on_calc(self.call(ctx), device, move |c| {
+			for &k in &keys {
+				t.fetch_add(1, Ordering::Relaxed);
+				c.send_key(k).map_err(errors::link)?;
+			}
+			Ok(Json(Pressed { pressed: n }))
+		})
+		.await
+		.map_err(|(e, stop)| match tried.load(Ordering::Relaxed) {
+			0 => stop.map_or(e, errors::stopped),
+			i => errors::keys_cut(&stop.map_or(e, errors::why), i, n),
+		})
 	}
 }
 
@@ -548,7 +585,13 @@ fn stat(calc: &mut dyn Calculator, path: &str) -> Result<Option<DirEntry>, Strin
 }
 
 /// Write a new document at `path` (normalised), replacing an existing one only with `overwrite`.
-fn put(calc: &mut dyn Calculator, path: &str, data: &[u8], overwrite: bool) -> Result<Written, String> {
+fn put(
+	calc: &mut dyn Calculator,
+	path: &str,
+	data: &[u8],
+	overwrite: bool,
+	progress: &mut dyn FnMut(Progress),
+) -> Result<Written, String> {
 	paths::guard(path)?;
 	let replaced = match stat(calc, path)? {
 		Some(e) if e.kind == EntryKind::Directory => return Err(format!("{path} is a folder.")),
@@ -561,7 +604,7 @@ fn put(calc: &mut dyn Calculator, path: &str, data: &[u8], overwrite: bool) -> R
 		Some(_) => true,
 		None => false,
 	};
-	calc.write_file(path, data, &mut |_| {}).map_err(|e| match e {
+	calc.write_file(path, data, progress).map_err(|e| match e {
 		LinkError::NotFound(_) => format!(
 			"The folder {} does not exist on the calculator. Create it with create_folder first.",
 			paths::parent(path)
@@ -620,14 +663,6 @@ fn keys_by_name(names: &[String]) -> Result<Vec<Key>, String> {
 		));
 	}
 	Ok(names.iter().filter_map(|n| keys::by_name(n.trim())).collect())
-}
-
-fn press(calc: &mut dyn Calculator, keys: &[Key]) -> Result<Pressed, String> {
-	for (i, &k) in keys.iter().enumerate() {
-		calc.send_key(k)
-			.map_err(|e| format!("Pressed {i} of {} keys, then: {}", keys.len(), errors::link(e)))?;
-	}
-	Ok(Pressed { pressed: keys.len() })
 }
 
 fn state_name(s: DeviceState) -> String {
@@ -745,9 +780,11 @@ impl NspireServer {
 		ctx: RequestContext<RoleServer>,
 	) -> Result<Json<Preview>, String> {
 		let path = paths::normalise(&a.path);
+		let call = self.call(&ctx);
+		let mut progress = call.progress();
 		let (path, data) = self
-			.with_calc(self.transfer(&ctx), a.device, move |c| {
-				let data = c.read_file(&path, &mut |_| {}).map_err(errors::link)?;
+			.with_calc(call, a.device, move |c| {
+				let data = c.read_file(&path, &mut progress).map_err(errors::link)?;
 				Ok((path, data))
 			})
 			.await?;
@@ -776,8 +813,10 @@ impl NspireServer {
 		let path = paths::normalise(&a.path);
 		let target = local::target(local::absolute(&a.local_path)?, paths::name(&path));
 		local::check(&target, a.overwrite)?;
-		self.with_calc(self.transfer(&ctx), a.device, move |c| {
-			let data = c.read_file(&path, &mut |_| {}).map_err(errors::link)?;
+		let call = self.call(&ctx);
+		let mut progress = call.progress();
+		self.with_calc(call, a.device, move |c| {
+			let data = c.read_file(&path, &mut progress).map_err(errors::link)?;
 			local::write(&target, &data, a.overwrite)?;
 			Ok(Json(Downloaded {
 				path,
@@ -820,12 +859,14 @@ impl NspireServer {
 			return Err(format!("{}: {e}", local.display()));
 		}
 		let remote = paths::normalise(&a.remote_path);
-		self.with_calc(self.transfer(&ctx), a.device, move |c| {
+		let call = self.call(&ctx);
+		let mut progress = call.progress();
+		self.with_calc(call, a.device, move |c| {
 			let target = match stat(c, &remote)? {
 				Some(e) if e.kind == EntryKind::Directory => paths::join(&remote, &file_name),
 				_ => remote,
 			};
-			put(c, &target, &data, a.overwrite).map(Json)
+			put(c, &target, &data, a.overwrite, &mut progress).map(Json)
 		})
 		.await
 	}
@@ -865,7 +906,7 @@ impl NspireServer {
 			if a.module && stat(c, "/PyLib")?.is_none() {
 				c.create_dir("/PyLib").map_err(errors::link)?;
 			}
-			put(c, &target, &data, a.overwrite).map(Json)
+			put(c, &target, &data, a.overwrite, &mut |_| {}).map(Json)
 		})
 		.await
 	}
@@ -886,7 +927,7 @@ impl NspireServer {
 		paths::guard(&target)?;
 		let data = nspire_tns::notes(a.title.trim(), &a.text).map_err(|e| e.to_string())?;
 		self.with_calc(self.call(&ctx), a.device, move |c| {
-			put(c, &target, &data, a.overwrite).map(Json)
+			put(c, &target, &data, a.overwrite, &mut |_| {}).map(Json)
 		})
 		.await
 	}
@@ -1053,8 +1094,7 @@ impl NspireServer {
 		if keys.is_empty() {
 			return Err("No keys given.".into());
 		}
-		self.with_calc(self.call(&ctx), a.device, move |c| press(c, &keys).map(Json))
-			.await
+		self.press(&ctx, a.device, keys).await
 	}
 
 	#[tool(
@@ -1083,8 +1123,7 @@ impl NspireServer {
 				at + 1
 			)
 		})?;
-		self.with_calc(self.call(&ctx), a.device, move |c| press(c, &keys).map(Json))
-			.await
+		self.press(&ctx, a.device, keys).await
 	}
 
 	#[tool(

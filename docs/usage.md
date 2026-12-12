@@ -59,12 +59,13 @@ Many MCP clients give up on a call after 60 s, and a call they give up on would 
 every call ends sooner, with an error that says what happened and what to do next:
 
 - A call stops when the calculator has said nothing for 40 s (it may show a dialog, run a program or sleep).
-- A call stops 50 s after it came in. `download_file`, `upload_file` and `read_document` are exempt while data
-  moves.
+- A call stops 50 s after it came in. `download_file`, `upload_file` and `read_document` are exempt once their
+  data moves.
 - Calls run one at a time. A call that waits 8 s for the one before it fails with "An earlier call still uses
   the calculator".
 - A cancelled call stops at once and frees the calculator for the next one.
-- `press_keys` and `type_text` take at most 150 keys a call: keys go 250 ms apart.
+- `press_keys` and `type_text` take at most 150 keys a call: keys go 250 ms apart. When one stops early, its
+  message says how many keys reached the handheld, so that they are not sent twice.
 
 An embedding program can change these with `NspireServer::with_limits`.
 
