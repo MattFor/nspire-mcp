@@ -112,6 +112,9 @@ pub fn link(e: Error) -> String {
 			)
 		}
 		Error::Transport(t) => transport(t),
+		// The driver's error enums are non_exhaustive from 1.0.0 on; the allow covers older driver checkouts.
+		#[allow(unreachable_patterns)]
+		e => format!("The calculator operation failed: {e}."),
 	}
 }
 
@@ -126,6 +129,8 @@ fn transport(e: TransportError) -> String {
 		TransportError::PermissionDenied(m) => permission(&m),
 		TransportError::Busy(m) => busy(&m),
 		TransportError::Io(m) => format!("USB error: {m}."),
+		#[allow(unreachable_patterns)]
+		e => format!("USB error: {e}."),
 	}
 }
 
