@@ -55,9 +55,15 @@ pub fn target(path: PathBuf, name: &str) -> PathBuf {
 	if path.is_dir() { path.join(name) } else { path }
 }
 
-/// Save `data` at `path`. Without `overwrite` an existing file is never replaced (checked atomically); with it,
-/// the file is replaced atomically. The parent folder must exist.
-pub fn write(path: &Path, data: &[u8], overwrite: bool) -> Result<(), String> {
+fn exists(path: &Path) -> String {
+	format!(
+		"{} already exists. Pass overwrite: true to replace it, or choose another path.",
+		path.display()
+	)
+}
+
+/// What [`write`] would refuse, checked before a download so that a refused target costs no transfer.
+pub fn check(path: &Path, overwrite: bool) -> Result<(), String> {
 	if path.is_dir() {
 		return Err(format!("{} is a folder.", path.display()));
 	}
@@ -67,15 +73,20 @@ pub fn write(path: &Path, data: &[u8], overwrite: bool) -> Result<(), String> {
 			path.display()
 		));
 	}
+	if !overwrite && fs::symlink_metadata(path).is_ok() {
+		return Err(exists(path));
+	}
+	Ok(())
+}
+
+/// Save `data` at `path`. Without `overwrite` an existing file is never replaced (checked atomically); with it,
+/// the file is replaced atomically. The parent folder must exist.
+pub fn write(path: &Path, data: &[u8], overwrite: bool) -> Result<(), String> {
+	check(path, overwrite)?;
 	if !overwrite {
 		let mut f = match fs::OpenOptions::new().write(true).create_new(true).open(path) {
 			Ok(f) => f,
-			Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-				return Err(format!(
-					"{} already exists. Pass overwrite: true to replace it, or choose another path.",
-					path.display()
-				));
-			}
+			Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(exists(path)),
 			Err(e) => return Err(io(path, &e)),
 		};
 		return f.write_all(data).and_then(|()| f.sync_all()).map_err(|e| {

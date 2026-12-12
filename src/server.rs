@@ -630,10 +630,10 @@ impl NspireServer {
 	)]
 	async fn download_file(&self, Parameters(a): Parameters<DownloadArgs>) -> Result<Json<Downloaded>, String> {
 		let path = paths::normalise(&a.path);
-		let local = local::absolute(&a.local_path)?;
+		let target = local::target(local::absolute(&a.local_path)?, paths::name(&path));
+		local::check(&target, a.overwrite)?;
 		self.with_calc(a.device, move |c| {
 			let data = c.read_file(&path, &mut |_| {}).map_err(errors::link)?;
-			let target = local::target(local, paths::name(&path));
 			local::write(&target, &data, a.overwrite)?;
 			Ok(Json(Downloaded {
 				path,

@@ -343,7 +343,7 @@ async fn reads_documents() {
 async fn downloads_files() {
 	let d = cx2();
 	d.sim.add_file("/School/maths.tns", b"document bytes").expect("added");
-	let client = start(&[d]).await;
+	let client = start(std::slice::from_ref(&d)).await;
 	let dir = tempfile::tempdir().expect("tempdir");
 	let local = dir.path().to_string_lossy().into_owned();
 
@@ -358,6 +358,7 @@ async fn downloads_files() {
 	assert_eq!(r["size"], 14);
 	assert_eq!(fs::read(&saved).expect("saved"), b"document bytes");
 
+	d.sim.clear_frames();
 	let e = err(
 		&client,
 		"download_file",
@@ -365,6 +366,10 @@ async fn downloads_files() {
 	)
 	.await;
 	assert!(e.contains("already exists") && e.contains("overwrite"), "{e}");
+	assert!(
+		d.sim.frames().is_empty(),
+		"a refused target is checked before the transfer"
+	);
 	fs::write(&saved, b"old").expect("written");
 	ok(
 		&client,
