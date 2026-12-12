@@ -58,3 +58,6 @@ calculator and closes it again, so other programs can use it between calls.
   empty.
 - `upload_file` reads and `download_file` writes only the absolute local path given in the call (or a file
   inside the folder given); `~` is not expanded and nothing is globbed.
+- That path can be any file the user who runs the server may read or write: the server has no allowed folder.
+  An agent can upload a private file to the calculator, or overwrite a local file with `overwrite: true`. If
+  your client can run tools without asking, keep these two on manual approval and check each path.

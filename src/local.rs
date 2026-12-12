@@ -94,7 +94,7 @@ pub fn write(path: &Path, data: &[u8], overwrite: bool) -> Result<(), String> {
 		.write(true)
 		.create_new(true)
 		.open(&tmp)
-		.and_then(|mut f| f.write_all(data))
+		.and_then(|mut f| f.write_all(data).and_then(|()| f.sync_all()))
 		.and_then(|()| fs::rename(&tmp, path))
 		.map_err(|e| {
 			let _ = fs::remove_file(&tmp);

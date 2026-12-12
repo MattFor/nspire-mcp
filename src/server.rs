@@ -626,12 +626,7 @@ impl NspireServer {
 		description = "Copy a file from the calculator to this computer, unchanged. local_path must be absolute; if \
 		               it is an existing folder, the file is saved inside it under its calculator name. An existing \
 		               local file is replaced only with overwrite: true. Nothing else on this computer is touched.",
-		annotations(
-			title = "Download file",
-			read_only_hint = false,
-			destructive_hint = false,
-			open_world_hint = false
-		)
+		annotations(title = "Download file", read_only_hint = false, open_world_hint = false)
 	)]
 	async fn download_file(&self, Parameters(a): Parameters<DownloadArgs>) -> Result<Json<Downloaded>, String> {
 		let path = paths::normalise(&a.path);
