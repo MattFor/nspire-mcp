@@ -800,6 +800,14 @@ async fn presses_keys() {
 	let keys = ok(&client, "list_keys", no_args()).await;
 	let names = keys["keys"].as_array().expect("array");
 	assert_eq!(names.len(), nspire_link::keys::ALL.len());
+	// press_keys states the count to agents; it must follow the driver's key table.
+	let tools = client.list_all_tools().await.expect("tools/list");
+	let press = tools.iter().find(|t| t.name == "press_keys").expect("press_keys");
+	let count = format!("list_keys lists all {}.", names.len());
+	assert!(
+		press.description.as_deref().is_some_and(|d| d.contains(&count)),
+		"description lacks {count:?}"
+	);
 	assert!(names.contains(&json!("CTRL_HOME")));
 	assert!(keys["type_text_characters"].as_str().is_some_and(|t| t.contains('π')));
 }
