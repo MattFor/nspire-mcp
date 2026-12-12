@@ -198,9 +198,9 @@ struct DeviceArgs {
 struct ReadArgs {
 	/// Calculator path of the document, e.g. "/School/notes.tns".
 	path: String,
-	/// One page, e.g. "1.2", never cut (stored variables come only without it).
+	/// One page, e.g. "1.2" (stored variables come only without it).
 	page: Option<String>,
-	/// The whole document, however long. Without it (or page) a long reply is cut and says what was left out.
+	/// Everything, however long (with page: all of that page). Without it a long reply is cut.
 	#[serde(default)]
 	full: bool,
 	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
@@ -735,8 +735,8 @@ impl NspireServer {
 		description = "Read a .tns document on the calculator and return what it contains, page by page: Notes \
 		               text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored \
 		               variables. Graphs and statistics pages are named but not rendered. Password-protected \
-		               documents are refused. A long document is cut between pages (truncated says what was left \
-		               out); pass page for one page, or full: true for everything.",
+		               documents are refused. A long reply is cut (truncated says what was left out and how to get \
+		               it); pass page for one page, full: true for everything.",
 		annotations(title = "Read document", read_only_hint = true, open_world_hint = false)
 	)]
 	async fn read_document(
@@ -744,9 +744,6 @@ impl NspireServer {
 		Parameters(a): Parameters<ReadArgs>,
 		ctx: RequestContext<RoleServer>,
 	) -> Result<Json<Preview>, String> {
-		if a.full && a.page.is_some() {
-			return Err("Pass page or full, not both.".into());
-		}
 		let path = paths::normalise(&a.path);
 		let (path, data) = self
 			.with_calc(self.transfer(&ctx), a.device, move |c| {
@@ -756,10 +753,11 @@ impl NspireServer {
 			.await?;
 		let doc = nspire_tns::Document::read(&data).map_err(|e| format!("{path}: {e}"))?;
 		let mut preview = Preview::new(path, data.len() as u64, &doc);
-		match a.page {
-			Some(page) => preview.only_page(&page)?,
-			None if !a.full => preview.cap(crate::preview::CAP),
-			None => {}
+		if let Some(page) = &a.page {
+			preview.only_page(page)?;
+		}
+		if !a.full {
+			preview.cap(crate::preview::CAP);
 		}
 		Ok(Json(preview))
 	}

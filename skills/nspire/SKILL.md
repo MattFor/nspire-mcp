@@ -36,7 +36,7 @@ A module for other programs to `import` is `write_python_program` with `module: 
 ## Read and back up documents
 
 - `read_document` returns a document's pages: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and variables. Graphs come back as the app name only.
-- A long document comes back cut between pages, and `truncated` names what was left out. Ask for the next page with `page: "1.4"`; use `full: true` only when the user wants all of it.
+- A long document comes back cut, and `truncated` says what was left out. Ask for the next page with `page: "1.4"`; add `full: true` only when the user wants all of it.
 - Back up: `list_files` with `recursive: true`, create the matching local folders yourself, then `download_file` each file into its folder. Restore one document with `upload_file`.
 
 ## Troubleshooting

@@ -1010,8 +1010,8 @@ async fn a_silent_calculator_ends_the_call_in_time() {
 async fn a_stuck_call_ends_before_the_client_gives_up() {
 	let d = cx2();
 	let limits = nspire_mcp::Limits {
-		budget: std::time::Duration::from_secs(2),
-		queue: std::time::Duration::from_secs(1),
+		budget: std::time::Duration::from_millis(600),
+		queue: std::time::Duration::from_millis(300),
 		..nspire_mcp::Limits::default()
 	};
 	let client = start_with(std::slice::from_ref(&d), limits).await;
@@ -1022,9 +1022,12 @@ async fn a_stuck_call_ends_before_the_client_gives_up() {
 		reached(&d.sim).await;
 		err(&client, "calculator_info", no_args()).await
 	});
-	assert!(b.contains("An earlier call still uses the calculator after 1 s"), "{b}");
-	assert!(a.contains("stopped after 2 s") && a.contains("half done"), "{a}");
-	assert!(wall.elapsed() < std::time::Duration::from_secs(4));
+	assert!(
+		b.contains("An earlier call still uses the calculator after 0.3 s"),
+		"{b}"
+	);
+	assert!(a.contains("stopped after 0.6 s") && a.contains("half done"), "{a}");
+	assert!(wall.elapsed() < std::time::Duration::from_secs(2));
 	d.hold_after_open.store(false, std::sync::atomic::Ordering::Relaxed);
 	d.sim.release();
 	ok(&client, "list_files", no_args()).await;
@@ -1061,13 +1064,28 @@ async fn long_documents_are_cut_unless_asked() {
 		.add_file("/long.tns", &nspire_tns::notes("Long", &text).expect("notes"))
 		.expect("added");
 	let client = start(std::slice::from_ref(&d)).await;
-	let cut = ok(&client, "read_document", json!({ "path": "/long.tns" })).await;
-	assert_eq!(cut["problems"], json!([]));
-	let note = cut["truncated"].as_str().unwrap_or_default();
-	assert!(note.contains("page 1.1") && note.contains("full: true"), "{note}");
+	for args in [
+		json!({ "path": "/long.tns" }),
+		json!({ "path": "/long.tns", "page": "1.1" }),
+	] {
+		let cut = ok(&client, "read_document", args).await;
+		assert!(cut.to_string().len() < 26_000);
+		let shown = cut["problems"][0]["pages"][0]["panes"][0]["content"]["text"]
+			.as_str()
+			.unwrap_or_default();
+		assert!(
+			shown.len() > 15_000 && text.starts_with(&shown["Long\n".len()..]),
+			"the start of the text"
+		);
+		let note = cut["truncated"].as_str().unwrap_or_default();
+		assert!(
+			note.contains("page 1.1 is cut short (all of it: page: \"1.1\" with full: true)"),
+			"{note}"
+		);
+	}
 	for args in [
 		json!({ "path": "/long.tns", "full": true }),
-		json!({ "path": "/long.tns", "page": "1.1" }),
+		json!({ "path": "/long.tns", "page": "1.1", "full": true }),
 	] {
 		let all = ok(&client, "read_document", args).await;
 		assert!(all.get("truncated").is_none());
@@ -1078,11 +1096,4 @@ async fn long_documents_are_cut_unless_asked() {
 	}
 	let e = err(&client, "read_document", json!({ "path": "/long.tns", "page": "2.1" })).await;
 	assert!(e.contains("no page 2.1; its pages are 1.1"), "{e}");
-	let e = err(
-		&client,
-		"read_document",
-		json!({ "path": "/long.tns", "page": "1.1", "full": true }),
-	)
-	.await;
-	assert!(e.contains("not both"), "{e}");
 }

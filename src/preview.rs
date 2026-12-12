@@ -313,60 +313,142 @@ impl Preview {
 		Ok(())
 	}
 
-	/// Leave out everything from the first page or variable list that takes the reply past `cap` bytes of JSON.
+	/// Cut the reply at about `cap` bytes of JSON: the page that crosses the limit is cut short (or left out when
+	/// little room is left), and what follows it is left out.
 	pub fn cap(&mut self, cap: usize) {
 		if json_len(self) <= cap {
 			return;
 		}
-		let mut used = json_len(&self.warnings) + self.path.len();
+		// The note and the fields around the problems.
+		let mut used = json_len(&self.warnings) + self.path.len() + 400;
 		let mut cut = None;
-		'problems: for (pi, p) in self.problems.iter().enumerate() {
-			for (gi, g) in p.pages.iter().enumerate() {
-				used += json_len(g);
-				if used > cap {
-					cut = Some((pi, gi));
+		'problems: for (pi, p) in self.problems.iter_mut().enumerate() {
+			for (gi, g) in p.pages.iter_mut().enumerate() {
+				let size = json_len(g);
+				if used + size > cap {
+					let room = cap.saturating_sub(used);
+					let inside = room >= cap / 4;
+					if inside {
+						g.cut(room);
+					}
+					cut = Some((pi, gi, inside));
 					break 'problems;
 				}
+				used += size;
 			}
 			used += json_len(&p.variables);
 			if used > cap {
-				cut = Some((pi, p.pages.len()));
+				cut = Some((pi, p.pages.len(), false));
 				break;
 			}
 		}
-		let Some((pi, gi)) = cut else {
+		let Some((pi, gi, inside)) = cut else {
 			return;
 		};
-		let left: Vec<&str> = self.problems[pi].pages[gi..]
+		let kept = gi + usize::from(inside);
+		let left: Vec<&str> = self.problems[pi].pages[kept..]
 			.iter()
 			.chain(self.problems[pi + 1..].iter().flat_map(|p| &p.pages))
 			.map(|g| g.number.as_str())
 			.collect();
-		let how = match (left.first(), left.last()) {
-			(Some(first), Some(last)) => format!(
-				"{} and the stored variables from problem {} on are left out. Ask for one page with page: \
-				 \"{first}\", or for everything with full: true.",
-				if first == last {
-					format!("page {first}")
-				} else {
-					format!("pages {first} to {last}")
-				},
-				pi + 1
-			),
-			_ => format!(
-				"the stored variables from problem {} on are left out. Ask for everything with full: true.",
-				pi + 1
-			),
-		};
-		self.truncated = Some(format!("Cut at about {cap} bytes: {how}"));
+		let mut parts = Vec::new();
+		if inside {
+			let n = &self.problems[pi].pages[gi].number;
+			parts.push(format!(
+				"page {n} is cut short (all of it: page: \"{n}\" with full: true)"
+			));
+		}
+		if let (Some(first), Some(last)) = (left.first(), left.last()) {
+			let pages = if first == last {
+				format!("page {first} is")
+			} else {
+				format!("pages {first} to {last} are")
+			};
+			parts.push(format!("{pages} left out (the next: page: \"{first}\")"));
+		}
+		parts.push(format!("the stored variables from problem {} on are left out", pi + 1));
+		self.truncated = Some(format!(
+			"Cut at about {cap} bytes: {}. full: true returns everything.",
+			parts.join("; ")
+		));
 		self.problems.truncate(pi + 1);
-		if gi == 0 {
+		if kept == 0 {
 			self.problems.pop();
 		} else {
-			self.problems[pi].pages.truncate(gi);
+			self.problems[pi].pages.truncate(kept);
 			self.problems[pi].variables.clear();
 		}
 	}
+}
+
+impl Page {
+	/// Shorten to about `room` bytes of JSON: whole panes while they fit, then part of the next one.
+	fn cut(&mut self, room: usize) {
+		let mut room = room.saturating_sub(json_len(&self.number) + 40);
+		let mut kept = 0;
+		for pane in &mut self.panes {
+			kept += 1;
+			let size = json_len(pane);
+			if size <= room {
+				room -= size;
+				continue;
+			}
+			pane.content.cut(room.saturating_sub(json_len(&pane.app) + 80));
+			break;
+		}
+		self.panes.truncate(kept);
+	}
+}
+
+impl Content {
+	/// Shorten the text, source, history or cells to about `room` bytes of JSON.
+	fn cut(&mut self, room: usize) {
+		match self {
+			Content::Notes { text } | Content::Question { text } => cut_text(text, room),
+			Content::Python { source: Some(s), .. }
+			| Content::TiBasic { source: s, .. }
+			| Content::Lua { source: s, .. } => cut_text(s, room),
+			Content::Calculator { history } => keep_fitting(history, &mut { room }),
+			Content::Spreadsheet { columns } => {
+				let mut room = room;
+				for c in columns.iter_mut() {
+					room = room.saturating_sub(json_len(&c.letter) + json_len(&c.name) + json_len(&c.formula) + 40);
+					keep_fitting(&mut c.cells, &mut room);
+				}
+			}
+			Content::Python { source: None, .. } | Content::None => {}
+		}
+	}
+}
+
+/// Shorten `s` to about `room` bytes of JSON, at a character boundary.
+fn cut_text(s: &mut String, room: usize) {
+	let mut used = 2;
+	let end = s.char_indices().find_map(|(i, c)| {
+		used += match c {
+			'"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+			c if c < ' ' => 6,
+			c => c.len_utf8(),
+		};
+		(used > room).then_some(i)
+	});
+	if let Some(end) = end {
+		s.truncate(end);
+	}
+}
+
+/// Keep the leading items of `v` that fit in `room` bytes of JSON, and take their size from it.
+fn keep_fitting<T: Serialize>(v: &mut Vec<T>, room: &mut usize) {
+	let mut kept = 0;
+	for item in v.iter() {
+		let size = json_len(item) + 1;
+		if size > *room {
+			break;
+		}
+		*room -= size;
+		kept += 1;
+	}
+	v.truncate(kept);
 }
 
 /// Length of `v` as JSON.
@@ -425,7 +507,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_long_document_is_cut_between_pages() {
+	fn a_long_document_is_cut() {
 		let mut p = three_pages();
 		p.cap(CAP);
 		assert!(json_len(&p) <= CAP);
@@ -434,13 +516,22 @@ mod tests {
 		assert_eq!(p.problems[0].variables.len(), 1, "they fit");
 		let note = p.truncated.as_deref().unwrap_or_default();
 		assert!(
-			note.contains("page 2.1 and") && note.contains("page: \"2.1\""),
+			note.contains("page 2.1 is left out") && note.contains("page: \"2.1\""),
 			"{note}"
 		);
+		// The first page alone is too long: it is cut short, the rest left out.
 		let mut p = three_pages();
 		p.cap(1000);
-		assert!(p.problems.is_empty());
-		assert!(p.truncated.unwrap_or_default().contains("pages 1.1 to 2.1"));
+		assert!(json_len(&p) <= 1000, "{}", json_len(&p));
+		let Content::Notes { text } = &p.problems[0].pages[0].panes[0].content else {
+			panic!("notes")
+		};
+		assert!(text.len() > 300 && text.len() < 600, "{}", text.len());
+		let note = p.truncated.unwrap_or_default();
+		assert!(
+			note.contains("page 1.1 is cut short") && note.contains("pages 1.2 to 2.1 are left out"),
+			"{note}"
+		);
 		let mut p = three_pages();
 		p.cap(100_000);
 		assert!(p.truncated.is_none());

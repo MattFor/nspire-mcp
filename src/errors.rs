@@ -21,26 +21,35 @@ pub fn stopped(s: Stop) -> String {
 	match s {
 		Stop::Cancelled => "The call was cancelled. The calculator is free for the next call.".into(),
 		Stop::Silent(t) => format!(
-			"The calculator said nothing for {} s, so the call was stopped before the client's time limit. It may \
+			"The calculator said nothing for {}, so the call was stopped before the client's time limit. It may \
 			 show a dialog, run a program or be asleep: take a screenshot, press ESC if a dialog is open, then retry. \
 			 If it stays silent, ask the user to press a key on the handheld or to replug the USB cable.",
-			t.as_secs()
+			secs(t)
 		),
 		Stop::TooLong(t) => format!(
-			"The call was stopped after {} s, before the client's time limit, and may be half done: check with \
+			"The call was stopped after {}, before the client's time limit, and may be half done: check with \
 			 list_files or a screenshot. Retry with less work in one call (fewer keys, a smaller folder). If the \
 			 calculator is slow to answer, take a screenshot: it may show a dialog (ESC closes it).",
-			t.as_secs()
+			secs(t)
 		),
+	}
+}
+
+/// "40 s", or "0.3 s" for part of a second.
+fn secs(t: Duration) -> String {
+	if t.subsec_millis() == 0 {
+		format!("{} s", t.as_secs())
+	} else {
+		format!("{:.1} s", t.as_secs_f64())
 	}
 }
 
 /// A call that waited too long for the one before it.
 pub fn queued(t: Duration) -> String {
 	format!(
-		"An earlier call still uses the calculator after {} s (calls run one at a time). Retry when it has \
+		"An earlier call still uses the calculator after {} (calls run one at a time). Retry when it has \
 		 ended.",
-		t.as_secs()
+		secs(t)
 	)
 }
 

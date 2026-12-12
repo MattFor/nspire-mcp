@@ -652,7 +652,7 @@
   },
   {
     "name": "read_document",
-    "description": "Read a .tns document on the calculator and return what it contains, page by page: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored variables. Graphs and statistics pages are named but not rendered. Password-protected documents are refused. A long document is cut between pages (truncated says what was left out); pass page for one page, or full: true for everything.",
+    "description": "Read a .tns document on the calculator and return what it contains, page by page: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored variables. Graphs and statistics pages are named but not rendered. Password-protected documents are refused. A long reply is cut (truncated says what was left out and how to get it); pass page for one page, full: true for everything.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -666,11 +666,11 @@
         },
         "full": {
           "default": false,
-          "description": "The whole document, however long. Without it (or page) a long reply is cut and says what was left out.",
+          "description": "Everything, however long (with page: all of that page). Without it a long reply is cut.",
           "type": "boolean"
         },
         "page": {
-          "description": "One page, e.g. \"1.2\", never cut (stored variables come only without it).",
+          "description": "One page, e.g. \"1.2\" (stored variables come only without it).",
           "type": [
             "string",
             "null"

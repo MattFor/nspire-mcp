@@ -48,9 +48,10 @@ Every tool that uses a calculator takes an optional `device` (index, USB port, I
 are connected, chosen by the same rules as nspire-driver's own tools. Each call opens the
 calculator and closes it again, so other programs can use it between calls.
 
-`read_document` cuts a reply of more than about 24 000 bytes between pages, so a long document does not fill
-the agent's context. `truncated` then says which pages were left out. Pass `page` (for example `"1.2"`) for one
-whole page, or `full: true` for the whole document.
+`read_document` cuts a reply at about 24 000 bytes, so a long document does not fill the agent's context. The
+page that crosses the limit is cut short, and the pages after it are left out; `truncated` says which. Pass
+`page` (for example `"1.2"`) for one page, cut the same way. Add `full: true` for all of the document, or of
+that page.
 
 ## Time limits
 
