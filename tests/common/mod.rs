@@ -170,3 +170,66 @@ pub async fn reached(sim: &SimCalculator) {
 	.await
 	.expect("waited");
 }
+
+/// A client that writes JSON-RPC by hand, for what the rmcp client always does (it sends a progress token with
+/// every request).
+pub struct Raw {
+	lines: tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
+	out: tokio::io::WriteHalf<tokio::io::DuplexStream>,
+	next: u64,
+}
+
+impl Raw {
+	/// The server over `devices`, initialised.
+	pub async fn start(devices: &[SimDevice]) -> Raw {
+		use tokio::io::AsyncBufReadExt;
+		let (server_io, client_io) = tokio::io::duplex(1 << 20);
+		let server = NspireServer::new(SimBackend {
+			devices: devices.to_vec(),
+		});
+		tokio::spawn(async move {
+			if let Ok(running) = server.serve(server_io).await {
+				let _ = running.waiting().await;
+			}
+		});
+		let (r, out) = tokio::io::split(client_io);
+		let mut raw = Raw {
+			lines: tokio::io::BufReader::new(r).lines(),
+			out,
+			next: 1,
+		};
+		let init = json!({
+			"protocolVersion": "2025-06-18",
+			"capabilities": {},
+			"clientInfo": { "name": "raw", "version": "0" },
+		});
+		raw.request("initialize", init).await;
+		raw.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+			.await;
+		raw
+	}
+
+	async fn send(&mut self, v: Value) {
+		use tokio::io::AsyncWriteExt;
+		let mut line = v.to_string();
+		line.push('\n');
+		self.out.write_all(line.as_bytes()).await.expect("sent");
+	}
+
+	/// Send a request; returns the notifications that came before its answer, and the answer.
+	pub async fn request(&mut self, method: &str, params: Value) -> (Vec<Value>, Value) {
+		let id = self.next;
+		self.next += 1;
+		self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+			.await;
+		let mut notes = Vec::new();
+		loop {
+			let line = self.lines.next_line().await.expect("readable").expect("an answer");
+			let v: Value = serde_json::from_str(&line).expect("JSON");
+			if v["id"] == id {
+				return (notes, v);
+			}
+			notes.push(v);
+		}
+	}
+}

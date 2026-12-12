@@ -59,8 +59,11 @@ Many MCP clients give up on a call after 60 s, and a call they give up on would 
 every call ends sooner, with an error that says what happened and what to do next:
 
 - A call stops when the calculator has said nothing for 40 s (it may show a dialog, run a program or sleep).
-- A call stops 50 s after it came in. `download_file`, `upload_file` and `read_document` are exempt once their
-  data moves.
+- A call stops 50 s after it came in. Calls that move a file (`download_file`, `upload_file`, `read_document`,
+  `write_python_program`, `write_notes`) are exempt once its data moves. When the request carries a
+  `progressToken` in `_meta`, they send `notifications/progress` in bytes (`progress`, `total`), at most one a
+  second: a client that resets its timeout on progress waits for a transfer longer than its timeout (the
+  handheld moves about 270 KB/s, so 16 MB take a minute).
 - Calls run one at a time. A call that waits 8 s for the one before it fails with "An earlier call still uses
   the calculator".
 - A cancelled call stops at once and frees the calculator for the next one.

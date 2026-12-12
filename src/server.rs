@@ -8,7 +8,9 @@ use base64::Engine as _;
 use nspire_link::{Battery, Calculator, DirEntry, EntryKind, Error as LinkError, Family, Key, Progress, keys};
 use nspired::{DeviceState, Selector};
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
+use rmcp::model::{
+	CallToolResult, ContentBlock, Implementation, ProgressNotificationParam, ServerCapabilities, ServerConfig,
+};
 use rmcp::service::RequestContext;
 use rmcp::{Json, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
@@ -91,17 +93,12 @@ impl Call {
 			None
 		}
 	}
-
-	/// The progress callback of a file transfer. The driver calls it first when the data starts to move, so the
-	/// steps before (stat, the request) stay within the budget.
-	fn progress(&self) -> impl FnMut(Progress) + Send + 'static {
-		let moving = Arc::clone(&self.moving);
-		move |_| moving.store(true, Ordering::Relaxed)
-	}
 }
 
 /// How often a call waiting for the one before it looks again.
 const QUEUE_POLL: Duration = Duration::from_millis(20);
+/// Least time between two progress notifications of a transfer (the last one always goes).
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
 
 impl NspireServer {
 	/// A server over `backend`.
@@ -193,6 +190,47 @@ impl NspireServer {
 		self.on_calc(call, device, f)
 			.await
 			.map_err(|(e, stop)| stop.map_or(e, errors::stopped))
+	}
+
+	/// Write or read a file on the calculator `device` names: `f` gets the progress callback, which the driver
+	/// calls first when the data starts to move. From then on the budget no longer applies, and a client that asked
+	/// for progress (`_meta.progressToken`) gets `notifications/progress` in bytes, at most one a second, all
+	/// before the result.
+	async fn transfer<T: Send + 'static>(
+		&self,
+		ctx: &RequestContext<RoleServer>,
+		device: Option<String>,
+		f: impl FnOnce(&mut dyn Calculator, &mut dyn FnMut(Progress)) -> Result<T, String> + Send + 'static,
+	) -> Result<T, String> {
+		let call = self.call(ctx);
+		let moving = Arc::clone(&call.moving);
+		// The USB thread never waits for the client: notifications go out from here, in order.
+		let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Progress>();
+		let sent = ctx.meta.get_progress_token().map(|token| {
+			let peer = ctx.peer.clone();
+			tokio::spawn(async move {
+				while let Some(p) = rx.recv().await {
+					let n = ProgressNotificationParam::new(token.clone(), p.done as f64).with_total(p.total as f64);
+					if peer.notify_progress(n).await.is_err() {
+						break;
+					}
+				}
+			})
+		});
+		let mut last: Option<Instant> = None;
+		let mut progress = move |p: Progress| {
+			moving.store(true, Ordering::Relaxed);
+			if p.done < p.total && last.is_some_and(|t| t.elapsed() < PROGRESS_EVERY) {
+				return;
+			}
+			last = Some(Instant::now());
+			let _ = tx.send(p);
+		};
+		let r = self.with_calc(call, device, move |c| f(c, &mut progress)).await;
+		if let Some(t) = sent {
+			let _ = t.await;
+		}
+		r
 	}
 
 	/// Press `keys` on the calculator `device` names. A failure says how many went to the handheld, so that
@@ -780,11 +818,9 @@ impl NspireServer {
 		ctx: RequestContext<RoleServer>,
 	) -> Result<Json<Preview>, String> {
 		let path = paths::normalise(&a.path);
-		let call = self.call(&ctx);
-		let mut progress = call.progress();
 		let (path, data) = self
-			.with_calc(call, a.device, move |c| {
-				let data = c.read_file(&path, &mut progress).map_err(errors::link)?;
+			.transfer(&ctx, a.device, move |c, progress| {
+				let data = c.read_file(&path, progress).map_err(errors::link)?;
 				Ok((path, data))
 			})
 			.await?;
@@ -813,10 +849,8 @@ impl NspireServer {
 		let path = paths::normalise(&a.path);
 		let target = local::target(local::absolute(&a.local_path)?, paths::name(&path));
 		local::check(&target, a.overwrite)?;
-		let call = self.call(&ctx);
-		let mut progress = call.progress();
-		self.with_calc(call, a.device, move |c| {
-			let data = c.read_file(&path, &mut progress).map_err(errors::link)?;
+		self.transfer(&ctx, a.device, move |c, progress| {
+			let data = c.read_file(&path, progress).map_err(errors::link)?;
 			local::write(&target, &data, a.overwrite)?;
 			Ok(Json(Downloaded {
 				path,
@@ -859,14 +893,12 @@ impl NspireServer {
 			return Err(format!("{}: {e}", local.display()));
 		}
 		let remote = paths::normalise(&a.remote_path);
-		let call = self.call(&ctx);
-		let mut progress = call.progress();
-		self.with_calc(call, a.device, move |c| {
+		self.transfer(&ctx, a.device, move |c, progress| {
 			let target = match stat(c, &remote)? {
 				Some(e) if e.kind == EntryKind::Directory => paths::join(&remote, &file_name),
 				_ => remote,
 			};
-			put(c, &target, &data, a.overwrite, &mut progress).map(Json)
+			put(c, &target, &data, a.overwrite, progress).map(Json)
 		})
 		.await
 	}
@@ -902,11 +934,11 @@ impl NspireServer {
 		.map_err(|e| e.to_string())?;
 		let target = paths::join(&folder, &format!("{stem}.tns"));
 		paths::guard(&target)?;
-		self.with_calc(self.call(&ctx), a.device, move |c| {
+		self.transfer(&ctx, a.device, move |c, progress| {
 			if a.module && stat(c, "/PyLib")?.is_none() {
 				c.create_dir("/PyLib").map_err(errors::link)?;
 			}
-			put(c, &target, &data, a.overwrite, &mut |_| {}).map(Json)
+			put(c, &target, &data, a.overwrite, progress).map(Json)
 		})
 		.await
 	}
@@ -926,8 +958,8 @@ impl NspireServer {
 		let target = paths::join(&paths::normalise(&a.folder), &notes_name(&a.title)?);
 		paths::guard(&target)?;
 		let data = nspire_tns::notes(a.title.trim(), &a.text).map_err(|e| e.to_string())?;
-		self.with_calc(self.call(&ctx), a.device, move |c| {
-			put(c, &target, &data, a.overwrite, &mut |_| {}).map(Json)
+		self.transfer(&ctx, a.device, move |c, progress| {
+			put(c, &target, &data, a.overwrite, progress).map(Json)
 		})
 		.await
 	}

@@ -1184,3 +1184,97 @@ async fn a_transfer_outlasts_the_budget_while_its_data_moves() {
 	assert_eq!(r["size"], body.len());
 	assert_eq!(fs::read(dir.path().join("big.tns")).expect("saved"), body);
 }
+
+// ----- progress -----
+
+/// `(progress, total)` of each progress notification for `token`, checking that they rise.
+fn progress_of(notes: &[serde_json::Value], token: &str) -> Vec<(u64, u64)> {
+	let p: Vec<(u64, u64)> = notes
+		.iter()
+		.filter(|n| n["method"] == "notifications/progress")
+		.map(|n| {
+			assert_eq!(n["params"]["progressToken"], token, "{n}");
+			let num = |k: &str| n["params"][k].as_f64().expect("a number") as u64;
+			(num("progress"), num("total"))
+		})
+		.collect();
+	assert!(p.windows(2).all(|w| w[0].0 < w[1].0), "{p:?}");
+	p
+}
+
+#[tokio::test]
+async fn transfers_report_progress_when_asked() {
+	let d = cx2();
+	let body = nspire_tns::notes("Big", &"word ".repeat(40_000)).expect("notes");
+	d.sim.add_file("/big.tns", &body).expect("added");
+	let mut raw = Raw::start(std::slice::from_ref(&d)).await;
+	let dir = tempfile::tempdir().expect("tempdir");
+	let call = |name: &str, args: serde_json::Value, token: Option<&str>| {
+		let mut params = json!({ "name": name, "arguments": args });
+		if let Some(t) = token {
+			params["_meta"] = json!({ "progressToken": t });
+		}
+		params
+	};
+
+	let get = json!({ "path": "/big.tns", "local_path": dir.path().join("a.tns") });
+	let (notes, r) = raw.request("tools/call", call("download_file", get, Some("dl"))).await;
+	assert_eq!(r["result"]["isError"], false, "{r}");
+	let p = progress_of(&notes, "dl");
+	assert_eq!(p.first(), Some(&(0, body.len() as u64)), "the start");
+	assert_eq!(
+		p.last(),
+		Some(&(body.len() as u64, body.len() as u64)),
+		"the end, before the result"
+	);
+
+	let put = json!({ "local_path": dir.path().join("a.tns"), "remote_path": "/copy.tns" });
+	let (notes, r) = raw.request("tools/call", call("upload_file", put, Some("up"))).await;
+	assert_eq!(r["result"]["isError"], false, "{r}");
+	assert_eq!(progress_of(&notes, "up").last().map(|p| p.0), Some(body.len() as u64));
+	assert_eq!(d.sim.file("/copy.tns"), Some(body));
+
+	// No token, no notifications.
+	let get = json!({ "path": "/big.tns", "local_path": dir.path().join("b.tns") });
+	let (notes, r) = raw.request("tools/call", call("download_file", get, None)).await;
+	assert_eq!(r["result"]["isError"], false, "{r}");
+	assert_eq!(notes, Vec::<serde_json::Value>::new());
+}
+
+/// A client that resets its timeout on progress waits for a transfer that outlasts the timeout.
+#[tokio::test]
+async fn progress_keeps_a_slow_transfer_within_the_client_timeout() {
+	use rmcp::model::{CallToolRequest, CallToolRequestParams, ClientRequest};
+	use rmcp::service::PeerRequestOptions;
+
+	// A classic model: no transfer dialog to dismiss after the data.
+	let d = cx();
+	d.sim.add_file("/big.tns", &[7; 300_000]).expect("added");
+	d.sim.set_real_time(true);
+	let client = start(std::slice::from_ref(&d)).await;
+	// The size comes after 1 s, the data 1 s later: 2.5 s in all, notifications at most 1 s apart.
+	d.sim.inject(Fault::SlowReplies {
+		service: 0x4060,
+		delay: std::time::Duration::from_secs(1),
+		count: 2,
+	});
+	let dir = tempfile::tempdir().expect("tempdir");
+	let args = json!({ "path": "/big.tns", "local_path": dir.path().join("a.tns") });
+	let params =
+		CallToolRequestParams::new("download_file").with_arguments(args.as_object().cloned().unwrap_or_default());
+	let timeout = std::time::Duration::from_millis(1600);
+	let t = std::time::Instant::now();
+	let r = client
+		.peer()
+		.send_request_with_option(
+			ClientRequest::CallToolRequest(CallToolRequest::new(params)),
+			PeerRequestOptions::with_timeout(timeout).reset_timeout_on_progress(),
+		)
+		.await
+		.expect("sent")
+		.await_response()
+		.await;
+	assert!(r.is_ok(), "{r:?}");
+	assert!(t.elapsed() > timeout, "{:?}", t.elapsed());
+	assert_eq!(fs::read(dir.path().join("a.tns")).expect("saved").len(), 300_000);
+}
