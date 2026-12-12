@@ -24,6 +24,10 @@ pub fn link(e: Error) -> String {
 			"The calculator refused the request: {m}. It may be showing a dialog or be locked (Press-to-Test); take a \
 			 screenshot to see."
 		),
+		Error::NotAllowed(m) => format!(
+			"Not sent: {m}. The driver refuses this to protect the handheld or an exam; do not retry it or look for \
+			 another way."
+		),
 		Error::Unsupported(m) => format!("This calculator does not support that: {m}."),
 		Error::Busy(m) => format!(
 			"The calculator is busy: {m}. Another program (such as TI's software through the Wine bridge) is using it; \
@@ -101,5 +105,6 @@ mod tests {
 		assert!(m.starts_with(&fix) && m.contains("root"));
 		assert!(connect(ConnectError::NoDevice).contains("plug it in"));
 		assert!(connect(ConnectError::Link(Error::StorageFull)).contains("storage is full"));
+		assert!(link(Error::NotAllowed("/Exit Test Mode.tns: ends Press-to-Test".into())).contains("do not retry"));
 	}
 }
