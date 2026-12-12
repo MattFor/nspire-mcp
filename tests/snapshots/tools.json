@@ -1315,7 +1315,7 @@
   },
   {
     "name": "write_notes",
-    "description": "Create a Notes document from plain text and save it on the calculator as <folder>/<title>.tns (characters not allowed in names become _). The title is the first, title-styled line; each line of text becomes a paragraph. An existing document is replaced only with overwrite: true.",
+    "description": "Create a Notes document from plain text and save it on the calculator as <folder>/<title>.tns (characters not allowed in names become _; the name keeps the first 60 characters of the title). The title is the first, title-styled line; each line of text becomes a paragraph. An existing document is replaced only with overwrite: true.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,

@@ -945,7 +945,8 @@ impl NspireServer {
 
 	#[tool(
 		description = "Create a Notes document from plain text and save it on the calculator as \
-		               <folder>/<title>.tns (characters not allowed in names become _). The title is the first, \
+		               <folder>/<title>.tns (characters not allowed in names become _; the name keeps the first 60 \
+		               characters of the title). The title is the first, \
 		               title-styled line; each line of text becomes a paragraph. An existing document is replaced \
 		               only with overwrite: true.",
 		annotations(title = "Write Notes document", read_only_hint = false, open_world_hint = false)
@@ -1201,6 +1202,9 @@ mod tests {
 		assert_eq!(notes_name("Homework").as_deref(), Ok("Homework.tns"));
 		assert_eq!(notes_name(" a/b: c? ").as_deref(), Ok("a_b_ c_.tns"));
 		assert_eq!(notes_name("Done.TNS").as_deref(), Ok("Done.tns"));
+		// The write_notes description promises this length.
+		assert_eq!(MAX_TITLE_NAME, 60);
+		assert_eq!(notes_name(&"x".repeat(70)), Ok(format!("{}.tns", "x".repeat(60))));
 		assert_eq!(notes_name(&"x".repeat(100)).map(|n| n.len()), Ok(64));
 		assert!(notes_name("  ").is_err());
 		assert!(notes_name("..").is_err());
