@@ -6,7 +6,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Largest file `upload_file` reads: more than any calculator's storage.
-pub const MAX_UPLOAD: u64 = nspired::proto::MAX_PAYLOAD;
+pub const MAX_UPLOAD: u64 = nspired::MAX_PAYLOAD;
 
 fn io(path: &Path, e: &std::io::Error) -> String {
 	format!("{}: {e}", path.display())
