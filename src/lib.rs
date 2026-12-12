@@ -16,4 +16,4 @@ mod preview;
 mod server;
 
 pub use backend::{Backend, Nspired};
-pub use server::NspireServer;
+pub use server::{Limits, NspireServer};

@@ -788,8 +788,8 @@ async fn presses_keys() {
 
 	let e = err(&client, "press_keys", json!({ "keys": ["ESC", "SMASH", "fly"] })).await;
 	assert!(e.contains("SMASH, fly") && e.contains("Nothing was pressed"), "{e}");
-	let e = err(&client, "press_keys", json!({ "keys": vec!["UP"; 201] })).await;
-	assert!(e.contains("at most 200"), "{e}");
+	let e = err(&client, "press_keys", json!({ "keys": vec!["UP"; 151] })).await;
+	assert!(e.contains("at most 150"), "{e}");
 	let e = err(&client, "press_keys", json!({ "keys": [] })).await;
 	assert!(e.contains("No keys"), "{e}");
 	assert_eq!(d.sim.keys().len(), 4, "failed calls press nothing");
@@ -820,10 +820,12 @@ async fn every_key_name_sends_its_table_bytes() {
 	d.sim.clear_frames();
 	// Lower case too: names are case-insensitive.
 	let names: Vec<String> = table.iter().map(|(n, _)| n.to_ascii_lowercase()).collect();
-	assert_eq!(
-		ok(&client, "press_keys", json!({ "keys": names })).await["pressed"],
-		table.len()
-	);
+	for half in names.chunks(names.len().div_ceil(2)) {
+		assert_eq!(
+			ok(&client, "press_keys", json!({ "keys": half })).await["pressed"],
+			half.len()
+		);
+	}
 	let expected: Vec<nspire_link::Key> = table.iter().map(|(_, k)| *k).collect();
 	assert_eq!(d.sim.keys(), expected, "the handheld saw every key, in order");
 	let out: Vec<Vec<u8>> = d
@@ -857,8 +859,8 @@ async fn types_text() {
 		e.contains("'_'") && e.contains("character 3") && e.contains("Nothing was typed"),
 		"{e}"
 	);
-	let e = err(&client, "type_text", json!({ "text": "a".repeat(201) })).await;
-	assert!(e.contains("200"), "{e}");
+	let e = err(&client, "type_text", json!({ "text": "a".repeat(151) })).await;
+	assert!(e.contains("150"), "{e}");
 	assert_eq!(d.sim.keys().len(), 5);
 }
 
@@ -868,12 +870,12 @@ async fn keys_are_paced_across_calls() {
 	let client = start(std::slice::from_ref(&d)).await;
 	let start = d.sim.now();
 	let wall = std::time::Instant::now();
-	ok(&client, "press_keys", json!({ "keys": vec!["ONE"; 200] })).await;
+	ok(&client, "press_keys", json!({ "keys": vec!["ONE"; 150] })).await;
 	// The next call opens the handheld again and types at once.
-	ok(&client, "type_text", json!({ "text": "x".repeat(200) })).await;
+	ok(&client, "type_text", json!({ "text": "x".repeat(150) })).await;
 	ok(&client, "press_keys", json!({ "keys": ["ESC"] })).await;
-	assert_eq!((d.sim.key_bursts(), d.sim.keys().len()), (0, 401));
-	assert!(d.sim.now() - start >= nspire_link::KEY_PAUSE * 400);
+	assert_eq!((d.sim.key_bursts(), d.sim.keys().len()), (0, 301));
+	assert!(d.sim.now() - start >= nspire_link::KEY_PAUSE * 300);
 	assert!(wall.elapsed() < std::time::Duration::from_secs(20), "simulated time");
 }
 
@@ -981,4 +983,106 @@ async fn concurrent_calls_are_serialised() {
 		let doc = d.sim.file(&format!("/p{i}.tns")).expect("written");
 		assert_eq!(python_source(&doc), Some(format!("print({i})\n")));
 	}
+}
+
+// ----- limits -----
+
+#[tokio::test]
+async fn a_silent_calculator_ends_the_call_in_time() {
+	let d = cx2();
+	let client = start(std::slice::from_ref(&d)).await;
+	let start = d.sim.now();
+	let wall = std::time::Instant::now();
+	d.sim.inject(Fault::SlowReplies {
+		service: 0x4060,
+		delay: std::time::Duration::from_secs(50),
+		count: 1,
+	});
+	let e = err(&client, "list_files", no_args()).await;
+	assert!(e.contains("said nothing for 40 s") && e.contains("screenshot"), "{e}");
+	let waited = d.sim.now() - start;
+	assert!(waited < std::time::Duration::from_secs(45), "{waited:?}");
+	assert!(wall.elapsed() < std::time::Duration::from_secs(5), "simulated time");
+	ok(&client, "list_files", no_args()).await;
+}
+
+#[tokio::test]
+async fn a_stuck_call_ends_before_the_client_gives_up() {
+	let d = cx2();
+	let limits = nspire_mcp::Limits {
+		budget: std::time::Duration::from_secs(2),
+		queue: std::time::Duration::from_secs(1),
+		..nspire_mcp::Limits::default()
+	};
+	let client = start_with(std::slice::from_ref(&d), limits).await;
+	d.sim.clear_frames();
+	d.hold_after_open.store(true, std::sync::atomic::Ordering::Relaxed);
+	let wall = std::time::Instant::now();
+	let (a, b) = tokio::join!(err(&client, "list_files", no_args()), async {
+		reached(&d.sim).await;
+		err(&client, "calculator_info", no_args()).await
+	});
+	assert!(b.contains("An earlier call still uses the calculator after 1 s"), "{b}");
+	assert!(a.contains("stopped after 2 s") && a.contains("half done"), "{a}");
+	assert!(wall.elapsed() < std::time::Duration::from_secs(4));
+	d.hold_after_open.store(false, std::sync::atomic::Ordering::Relaxed);
+	d.sim.release();
+	ok(&client, "list_files", no_args()).await;
+}
+
+#[tokio::test]
+async fn a_cancelled_call_frees_the_calculator_at_once() {
+	let d = cx2();
+	let client = start(std::slice::from_ref(&d)).await;
+	d.sim.clear_frames();
+	d.hold_after_open.store(true, std::sync::atomic::Ordering::Relaxed);
+	tokio::select! {
+		_ = call(&client, "list_files", no_args()) => panic!("a held calculator answered"),
+		() = reached(&d.sim) => {}
+	}
+	// The client dropped the call, which cancels it; the next call gets the calculator long before the 8 s queue.
+	let wall = std::time::Instant::now();
+	ok(&client, "list_calculators", no_args()).await;
+	assert!(
+		wall.elapsed() < std::time::Duration::from_secs(2),
+		"{:?}",
+		wall.elapsed()
+	);
+	d.hold_after_open.store(false, std::sync::atomic::Ordering::Relaxed);
+	d.sim.release();
+	ok(&client, "list_files", no_args()).await;
+}
+
+#[tokio::test]
+async fn long_documents_are_cut_unless_asked() {
+	let d = cx2();
+	let text = "word ".repeat(8000);
+	d.sim
+		.add_file("/long.tns", &nspire_tns::notes("Long", &text).expect("notes"))
+		.expect("added");
+	let client = start(std::slice::from_ref(&d)).await;
+	let cut = ok(&client, "read_document", json!({ "path": "/long.tns" })).await;
+	assert_eq!(cut["problems"], json!([]));
+	let note = cut["truncated"].as_str().unwrap_or_default();
+	assert!(note.contains("page 1.1") && note.contains("full: true"), "{note}");
+	for args in [
+		json!({ "path": "/long.tns", "full": true }),
+		json!({ "path": "/long.tns", "page": "1.1" }),
+	] {
+		let all = ok(&client, "read_document", args).await;
+		assert!(all.get("truncated").is_none());
+		let shown = all["problems"][0]["pages"][0]["panes"][0]["content"]["text"]
+			.as_str()
+			.unwrap_or_default();
+		assert!(shown.ends_with(&text), "the whole text");
+	}
+	let e = err(&client, "read_document", json!({ "path": "/long.tns", "page": "2.1" })).await;
+	assert!(e.contains("no page 2.1; its pages are 1.1"), "{e}");
+	let e = err(
+		&client,
+		"read_document",
+		json!({ "path": "/long.tns", "page": "1.1", "full": true }),
+	)
+	.await;
+	assert!(e.contains("not both"), "{e}");
 }

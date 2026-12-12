@@ -1,26 +1,27 @@
 //! The MCP tools.
 
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, OnceLock, TryLockError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use nspire_link::{Battery, Calculator, DirEntry, EntryKind, Error as LinkError, Family, Key, keys};
 use nspired::{DeviceState, Selector};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
-use rmcp::{Json, ServerHandler, tool, tool_handler, tool_router};
+use rmcp::service::RequestContext;
+use rmcp::{Json, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::backend::Backend;
+use crate::errors::Stop;
 use crate::preview::Preview;
 use crate::{errors, local, paths};
 
-/// Most keys one `press_keys` call presses.
-const MAX_KEYS: usize = 200;
-/// Longest text one `type_text` call types: keys go 250 ms apart, so a call stays under a minute, a common
-/// client timeout.
-const MAX_TEXT: usize = 200;
+/// Most keys one `press_keys` call presses: keys go 250 ms apart, so a call ends well within [`Limits::budget`].
+const MAX_KEYS: usize = 150;
+/// Longest text one `type_text` call types, as [`MAX_KEYS`].
+const MAX_TEXT: usize = 150;
 /// Longest document name `write_notes` derives from a title, in characters.
 const MAX_TITLE_NAME: usize = 60;
 
@@ -32,15 +33,65 @@ const INSTRUCTIONS: &str = "Tools for a TI-Nspire handheld connected to this com
 
 const TYPEABLE: &str = "ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π θ";
 
+/// How long a tool call may take. MCP clients often give up after 60 s, and a client that gives up does not stop
+/// the call: so every call ends sooner, with an error that says why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+	/// A call stops when the calculator has said nothing this long (TI's own software waits up to 62 s).
+	pub silence: Duration,
+	/// A call other than a file transfer stops this long after it came in. A transfer runs while data moves.
+	pub budget: Duration,
+	/// How long a call waits for the one before it (calls run one at a time).
+	pub queue: Duration,
+}
+
+impl Default for Limits {
+	fn default() -> Limits {
+		Limits {
+			silence: Duration::from_secs(40),
+			budget: Duration::from_secs(50),
+			queue: Duration::from_secs(8),
+		}
+	}
+}
+
 /// The MCP server: one tool per calculator operation, over a [`Backend`].
 ///
 /// Each tool call opens the calculator, does its work and closes it again, so the handheld stays available to
-/// the daemon's mount and other programs between calls. Calls are serialised.
+/// the daemon's mount and other programs between calls. Calls are serialised and bounded by [`Limits`].
 #[derive(Clone)]
 pub struct NspireServer {
 	backend: Arc<dyn Backend>,
 	lock: Arc<Mutex<()>>,
+	limits: Limits,
 }
+
+/// One tool call: what may end it early.
+#[derive(Clone)]
+struct Call {
+	started: Instant,
+	limits: Limits,
+	transfer: bool,
+	cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Call {
+	/// Why the call must stop now, after `quiet` without a word from the calculator.
+	fn stop(&self, quiet: Duration) -> Option<Stop> {
+		if (self.cancelled)() {
+			Some(Stop::Cancelled)
+		} else if quiet >= self.limits.silence {
+			Some(Stop::Silent(self.limits.silence))
+		} else if !self.transfer && self.started.elapsed() >= self.limits.budget {
+			Some(Stop::TooLong(self.limits.budget))
+		} else {
+			None
+		}
+	}
+}
+
+/// How often a call waiting for the one before it looks again.
+const QUEUE_POLL: Duration = Duration::from_millis(20);
 
 impl NspireServer {
 	/// A server over `backend`.
@@ -48,35 +99,86 @@ impl NspireServer {
 		NspireServer {
 			backend: Arc::new(backend),
 			lock: Arc::new(Mutex::new(())),
+			limits: Limits::default(),
 		}
 	}
 
-	/// Run `f` on a blocking thread with exclusive use of the backend.
+	/// The same server with other limits.
+	#[must_use]
+	pub fn with_limits(mut self, limits: Limits) -> NspireServer {
+		self.limits = limits;
+		self
+	}
+
+	fn start(&self, ctx: &RequestContext<RoleServer>, transfer: bool) -> Call {
+		let ct = ctx.ct.clone();
+		Call {
+			started: Instant::now(),
+			limits: self.limits,
+			transfer,
+			cancelled: Arc::new(move || ct.is_cancelled()),
+		}
+	}
+
+	/// A call bounded by every limit.
+	fn call(&self, ctx: &RequestContext<RoleServer>) -> Call {
+		self.start(ctx, false)
+	}
+
+	/// A file transfer: runs while data moves.
+	fn transfer(&self, ctx: &RequestContext<RoleServer>) -> Call {
+		self.start(ctx, true)
+	}
+
+	/// Run `f` on a blocking thread with exclusive use of the backend, once the call before it ended.
 	async fn blocking<T: Send + 'static>(
 		&self,
+		call: Call,
 		f: impl FnOnce(&dyn Backend) -> Result<T, String> + Send + 'static,
 	) -> Result<T, String> {
 		let backend = self.backend.clone();
 		let lock = self.lock.clone();
 		tokio::task::spawn_blocking(move || {
-			let _guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+			let _guard = loop {
+				match lock.try_lock() {
+					Ok(g) => break g,
+					Err(TryLockError::Poisoned(p)) => break p.into_inner(),
+					Err(TryLockError::WouldBlock) => {}
+				}
+				if (call.cancelled)() {
+					return Err(errors::stopped(Stop::Cancelled));
+				}
+				if call.started.elapsed() >= call.limits.queue {
+					return Err(errors::queued(call.limits.queue));
+				}
+				std::thread::sleep(QUEUE_POLL);
+			};
 			f(backend.as_ref())
 		})
 		.await
 		.map_err(|e| format!("internal error: {e}"))?
 	}
 
-	/// Open the calculator `device` names and run `f` on it.
+	/// Open the calculator `device` names and run `f` on it, stopping it at `call`'s limits.
 	async fn with_calc<T: Send + 'static>(
 		&self,
+		call: Call,
 		device: Option<String>,
 		f: impl FnOnce(&mut dyn Calculator) -> Result<T, String> + Send + 'static,
 	) -> Result<T, String> {
-		self.blocking(move |backend| {
+		self.blocking(call.clone(), move |backend| {
 			let mut calc = backend
 				.connect(&Selector::from_option(device.as_deref()))
 				.map_err(errors::connect)?;
-			f(calc.as_mut())
+			let why = Arc::new(OnceLock::new());
+			let w = Arc::clone(&why);
+			calc.set_cancel(Some(Arc::new(move |quiet| {
+				call.stop(quiet).map(|s| w.set(s)).is_some()
+			})));
+			match (f(calc.as_mut()), why.get()) {
+				(Err(_), Some(&s)) => Err(errors::stopped(s)),
+				(r, _) => r,
+			}
 		})
 		.await
 	}
@@ -87,6 +189,20 @@ impl NspireServer {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct DeviceArgs {
+	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
+	device: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadArgs {
+	/// Calculator path of the document, e.g. "/School/notes.tns".
+	path: String,
+	/// One page, e.g. "1.2", never cut (stored variables come only without it).
+	page: Option<String>,
+	/// The whole document, however long. Without it (or page) a long reply is cut and says what was left out.
+	#[serde(default)]
+	full: bool,
 	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
 	device: Option<String>,
 }
@@ -211,7 +327,7 @@ struct CopyArgs {
 #[serde(deny_unknown_fields)]
 struct KeysArgs {
 	/// Key names in the order to press them, e.g. ["HOME", "DOWN", "ENTER"].
-	#[schemars(length(min = 1, max = 200))]
+	#[schemars(length(min = 1, max = 150))]
 	keys: Vec<String>,
 	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
 	device: Option<String>,
@@ -221,7 +337,7 @@ struct KeysArgs {
 #[serde(deny_unknown_fields)]
 struct TextArgs {
 	/// Text to type.
-	#[schemars(length(min = 1, max = 200))]
+	#[schemars(length(min = 1, max = 150))]
 	text: String,
 	/// Calculator: index, USB port, ID or name from list_calculators. Omit when only one is connected.
 	device: Option<String>,
@@ -532,8 +648,10 @@ impl NspireServer {
 		               connected or a tool reports a connection problem.",
 		annotations(title = "List calculators", read_only_hint = true, open_world_hint = false)
 	)]
-	async fn list_calculators(&self) -> Result<Json<Calculators>, String> {
-		let list = self.blocking(|b| b.list_devices().map_err(errors::connect)).await?;
+	async fn list_calculators(&self, ctx: RequestContext<RoleServer>) -> Result<Json<Calculators>, String> {
+		let list = self
+			.blocking(self.call(&ctx), |b| b.list_devices().map_err(errors::connect))
+			.await?;
 		Ok(Json(Calculators {
 			calculators: list
 				.into_iter()
@@ -558,8 +676,14 @@ impl NspireServer {
 		               calculator.",
 		annotations(title = "Calculator info", read_only_hint = true, open_world_hint = false)
 	)]
-	async fn calculator_info(&self, Parameters(a): Parameters<DeviceArgs>) -> Result<Json<Info>, String> {
-		let i = self.with_calc(a.device, |c| c.info().map_err(errors::link)).await?;
+	async fn calculator_info(
+		&self,
+		Parameters(a): Parameters<DeviceArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Info>, String> {
+		let i = self
+			.with_calc(self.call(&ctx), a.device, |c| c.info().map_err(errors::link))
+			.await?;
 		let v = i.os_version;
 		Ok(Json(Info {
 			name: i.name,
@@ -593,9 +717,13 @@ impl NspireServer {
 		               handheld's \"My Documents\". With recursive: true, everything below the folder is listed too.",
 		annotations(title = "List files", read_only_hint = true, open_world_hint = false)
 	)]
-	async fn list_files(&self, Parameters(a): Parameters<ListArgs>) -> Result<Json<Listing>, String> {
+	async fn list_files(
+		&self,
+		Parameters(a): Parameters<ListArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Listing>, String> {
 		let path = paths::normalise(&a.path);
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			let mut entries = Vec::new();
 			walk(c, &path, a.recursive, &mut entries)?;
 			Ok(Json(Listing { path, entries }))
@@ -607,19 +735,33 @@ impl NspireServer {
 		description = "Read a .tns document on the calculator and return what it contains, page by page: Notes \
 		               text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored \
 		               variables. Graphs and statistics pages are named but not rendered. Password-protected \
-		               documents are refused.",
+		               documents are refused. A long document is cut between pages (truncated says what was left \
+		               out); pass page for one page, or full: true for everything.",
 		annotations(title = "Read document", read_only_hint = true, open_world_hint = false)
 	)]
-	async fn read_document(&self, Parameters(a): Parameters<PathArgs>) -> Result<Json<Preview>, String> {
+	async fn read_document(
+		&self,
+		Parameters(a): Parameters<ReadArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Preview>, String> {
+		if a.full && a.page.is_some() {
+			return Err("Pass page or full, not both.".into());
+		}
 		let path = paths::normalise(&a.path);
 		let (path, data) = self
-			.with_calc(a.device, move |c| {
+			.with_calc(self.transfer(&ctx), a.device, move |c| {
 				let data = c.read_file(&path, &mut |_| {}).map_err(errors::link)?;
 				Ok((path, data))
 			})
 			.await?;
 		let doc = nspire_tns::Document::read(&data).map_err(|e| format!("{path}: {e}"))?;
-		Ok(Json(Preview::new(path, data.len() as u64, &doc)))
+		let mut preview = Preview::new(path, data.len() as u64, &doc);
+		match a.page {
+			Some(page) => preview.only_page(&page)?,
+			None if !a.full => preview.cap(crate::preview::CAP),
+			None => {}
+		}
+		Ok(Json(preview))
 	}
 
 	#[tool(
@@ -628,11 +770,15 @@ impl NspireServer {
 		               local file is replaced only with overwrite: true. Nothing else on this computer is touched.",
 		annotations(title = "Download file", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn download_file(&self, Parameters(a): Parameters<DownloadArgs>) -> Result<Json<Downloaded>, String> {
+	async fn download_file(
+		&self,
+		Parameters(a): Parameters<DownloadArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Downloaded>, String> {
 		let path = paths::normalise(&a.path);
 		let target = local::target(local::absolute(&a.local_path)?, paths::name(&path));
 		local::check(&target, a.overwrite)?;
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.transfer(&ctx), a.device, move |c| {
 			let data = c.read_file(&path, &mut |_| {}).map_err(errors::link)?;
 			local::write(&target, &data, a.overwrite)?;
 			Ok(Json(Downloaded {
@@ -651,7 +797,11 @@ impl NspireServer {
 		               with overwrite: true. For Python source or plain text use write_python_program or write_notes.",
 		annotations(title = "Upload file", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn upload_file(&self, Parameters(a): Parameters<UploadArgs>) -> Result<Json<Written>, String> {
+	async fn upload_file(
+		&self,
+		Parameters(a): Parameters<UploadArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Written>, String> {
 		let local = local::absolute(&a.local_path)?;
 		let file_name = local
 			.file_name()
@@ -672,7 +822,7 @@ impl NspireServer {
 			return Err(format!("{}: {e}", local.display()));
 		}
 		let remote = paths::normalise(&a.remote_path);
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.transfer(&ctx), a.device, move |c| {
 			let target = match stat(c, &remote)? {
 				Some(e) if e.kind == EntryKind::Directory => paths::join(&remote, &file_name),
 				_ => remote,
@@ -693,7 +843,11 @@ impl NspireServer {
 		               overwrite: true.",
 		annotations(title = "Write Python program", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn write_python_program(&self, Parameters(a): Parameters<PythonArgs>) -> Result<Json<Written>, String> {
+	async fn write_python_program(
+		&self,
+		Parameters(a): Parameters<PythonArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Written>, String> {
 		let folder = paths::normalise(a.folder.as_deref().unwrap_or(if a.module { "/PyLib" } else { "/" }));
 		if a.module && folder != "/PyLib" {
 			return Err(format!(
@@ -709,7 +863,7 @@ impl NspireServer {
 		.map_err(|e| e.to_string())?;
 		let target = paths::join(&folder, &format!("{stem}.tns"));
 		paths::guard(&target)?;
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			if a.module && stat(c, "/PyLib")?.is_none() {
 				c.create_dir("/PyLib").map_err(errors::link)?;
 			}
@@ -725,12 +879,18 @@ impl NspireServer {
 		               only with overwrite: true.",
 		annotations(title = "Write Notes document", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn write_notes(&self, Parameters(a): Parameters<NotesArgs>) -> Result<Json<Written>, String> {
+	async fn write_notes(
+		&self,
+		Parameters(a): Parameters<NotesArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Written>, String> {
 		let target = paths::join(&paths::normalise(&a.folder), &notes_name(&a.title)?);
 		paths::guard(&target)?;
 		let data = nspire_tns::notes(a.title.trim(), &a.text).map_err(|e| e.to_string())?;
-		self.with_calc(a.device, move |c| put(c, &target, &data, a.overwrite).map(Json))
-			.await
+		self.with_calc(self.call(&ctx), a.device, move |c| {
+			put(c, &target, &data, a.overwrite).map(Json)
+		})
+		.await
 	}
 
 	#[tool(
@@ -742,10 +902,14 @@ impl NspireServer {
 			open_world_hint = false
 		)
 	)]
-	async fn create_folder(&self, Parameters(a): Parameters<PathArgs>) -> Result<Json<Done>, String> {
+	async fn create_folder(
+		&self,
+		Parameters(a): Parameters<PathArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Done>, String> {
 		let path = paths::normalise(&a.path);
 		paths::guard(&path)?;
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			c.create_dir(&path).map_err(errors::link)?;
 			Ok(Json(Done { path }))
 		})
@@ -762,9 +926,13 @@ impl NspireServer {
 			open_world_hint = false
 		)
 	)]
-	async fn delete_file(&self, Parameters(a): Parameters<PathArgs>) -> Result<Json<Done>, String> {
+	async fn delete_file(
+		&self,
+		Parameters(a): Parameters<PathArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Done>, String> {
 		let path = paths::normalise(&a.path);
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			c.delete_file(&path).map_err(errors::link)?;
 			Ok(Json(Done { path }))
 		})
@@ -781,12 +949,16 @@ impl NspireServer {
 			open_world_hint = false
 		)
 	)]
-	async fn delete_folder(&self, Parameters(a): Parameters<PathArgs>) -> Result<Json<Done>, String> {
+	async fn delete_folder(
+		&self,
+		Parameters(a): Parameters<PathArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Done>, String> {
 		let path = paths::normalise(&a.path);
 		if path == "/" {
 			return Err("The root folder cannot be deleted.".into());
 		}
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			c.delete_dir(&path).map_err(errors::link)?;
 			Ok(Json(Done { path }))
 		})
@@ -803,10 +975,14 @@ impl NspireServer {
 			open_world_hint = false
 		)
 	)]
-	async fn rename(&self, Parameters(a): Parameters<MoveArgs>) -> Result<Json<Moved>, String> {
+	async fn rename(
+		&self,
+		Parameters(a): Parameters<MoveArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Moved>, String> {
 		let (from, to) = (paths::normalise(&a.from), paths::normalise(&a.to));
 		paths::guard(&to)?;
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			c.rename(&from, &to).map_err(errors::link)?;
 			Ok(Json(Moved { from, to }))
 		})
@@ -818,10 +994,14 @@ impl NspireServer {
 		               the target is replaced only with overwrite: true.",
 		annotations(title = "Copy file", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn copy_file(&self, Parameters(a): Parameters<CopyArgs>) -> Result<Json<Moved>, String> {
+	async fn copy_file(
+		&self,
+		Parameters(a): Parameters<CopyArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Moved>, String> {
 		let (from, to) = (paths::normalise(&a.from), paths::normalise(&a.to));
 		paths::guard(&to)?;
-		self.with_calc(a.device, move |c| {
+		self.with_calc(self.call(&ctx), a.device, move |c| {
 			c.copy_file(&from, &to, a.overwrite).map_err(|e| match e {
 				LinkError::AlreadyExists(p) => {
 					format!("{p} already exists on the calculator. Pass overwrite: true to replace it.")
@@ -838,9 +1018,13 @@ impl NspireServer {
 		               of key presses, read a dialog or a program's output.",
 		annotations(title = "Screenshot", read_only_hint = true, open_world_hint = false)
 	)]
-	async fn screenshot(&self, Parameters(a): Parameters<DeviceArgs>) -> Result<CallToolResult, String> {
+	async fn screenshot(
+		&self,
+		Parameters(a): Parameters<DeviceArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<CallToolResult, String> {
 		let shot = self
-			.with_calc(a.device, |c| c.screenshot().map_err(errors::link))
+			.with_calc(self.call(&ctx), a.device, |c| c.screenshot().map_err(errors::link))
 			.await?;
 		let png = shot
 			.to_png()
@@ -857,28 +1041,37 @@ impl NspireServer {
 		               centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, \
 		               EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name \
 		               such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all \
-		               196. At most 200 keys per call. Keys go 250 ms apart, as TI's software sends them, so 200 keys \
-		               take 50 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never \
+		               196. At most 150 keys per call. Keys go 250 ms apart, as TI's software sends them, so 150 keys \
+		               take 38 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never \
 		               use keys to end Press-to-Test or change exam settings.",
 		annotations(title = "Press keys", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn press_keys(&self, Parameters(a): Parameters<KeysArgs>) -> Result<Json<Pressed>, String> {
+	async fn press_keys(
+		&self,
+		Parameters(a): Parameters<KeysArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Pressed>, String> {
 		let keys = keys_by_name(&a.keys)?;
 		if keys.is_empty() {
 			return Err("No keys given.".into());
 		}
-		self.with_calc(a.device, move |c| press(c, &keys).map(Json)).await
+		self.with_calc(self.call(&ctx), a.device, move |c| press(c, &keys).map(Json))
+			.await
 	}
 
 	#[tool(
 		description = "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or \
 		               an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" \
 		               $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is \
-		               pressed. At most 200 characters, one key each, 250 ms apart: 200 characters take 50 s. To put \
+		               pressed. At most 150 characters, one key each, 250 ms apart: 150 characters take 38 s. To put \
 		               a program on the calculator use write_python_program.",
 		annotations(title = "Type text", read_only_hint = false, open_world_hint = false)
 	)]
-	async fn type_text(&self, Parameters(a): Parameters<TextArgs>) -> Result<Json<Pressed>, String> {
+	async fn type_text(
+		&self,
+		Parameters(a): Parameters<TextArgs>,
+		ctx: RequestContext<RoleServer>,
+	) -> Result<Json<Pressed>, String> {
 		let len = a.text.chars().count();
 		if len == 0 || len > MAX_TEXT {
 			return Err(format!("Give 1 to {MAX_TEXT} characters to type, not {len}."));
@@ -892,7 +1085,8 @@ impl NspireServer {
 				at + 1
 			)
 		})?;
-		self.with_calc(a.device, move |c| press(c, &keys).map(Json)).await
+		self.with_calc(self.call(&ctx), a.device, move |c| press(c, &keys).map(Json))
+			.await
 	}
 
 	#[tool(

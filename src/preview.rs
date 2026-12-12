@@ -4,6 +4,10 @@ use nspire_tns::{Column, Document, PageContent, VariableKind};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+/// Most bytes of JSON `read_document` returns unless asked for the whole document or one page (about 6000
+/// tokens; clients cut tool results at about 25 000).
+pub const CAP: usize = 24_000;
+
 /// A decoded document.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct Preview {
@@ -19,6 +23,9 @@ pub struct Preview {
 	pub problems: Vec<Problem>,
 	/// Oddities found while reading (damaged entries, missing sources).
 	pub warnings: Vec<String>,
+	/// Set when the reply was cut: what was left out and how to get it.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub truncated: Option<String>,
 }
 
 /// A problem: pages sharing one set of variables.
@@ -280,8 +287,91 @@ impl Preview {
 				})
 				.collect(),
 			warnings: doc.warnings.clone(),
+			truncated: None,
 		}
 	}
+
+	/// Keep only page `number` ("1.2"), without stored variables.
+	pub fn only_page(&mut self, number: &str) -> Result<(), String> {
+		let all: Vec<String> = self
+			.problems
+			.iter()
+			.flat_map(|p| &p.pages)
+			.map(|g| g.number.clone())
+			.collect();
+		if !all.iter().any(|n| n == number) {
+			return Err(format!(
+				"{} has no page {number}; its pages are {}.",
+				self.path,
+				all.join(", ")
+			));
+		}
+		for p in &mut self.problems {
+			p.pages.retain(|g| g.number == number);
+			p.variables.clear();
+		}
+		Ok(())
+	}
+
+	/// Leave out everything from the first page or variable list that takes the reply past `cap` bytes of JSON.
+	pub fn cap(&mut self, cap: usize) {
+		if json_len(self) <= cap {
+			return;
+		}
+		let mut used = json_len(&self.warnings) + self.path.len();
+		let mut cut = None;
+		'problems: for (pi, p) in self.problems.iter().enumerate() {
+			for (gi, g) in p.pages.iter().enumerate() {
+				used += json_len(g);
+				if used > cap {
+					cut = Some((pi, gi));
+					break 'problems;
+				}
+			}
+			used += json_len(&p.variables);
+			if used > cap {
+				cut = Some((pi, p.pages.len()));
+				break;
+			}
+		}
+		let Some((pi, gi)) = cut else {
+			return;
+		};
+		let left: Vec<&str> = self.problems[pi].pages[gi..]
+			.iter()
+			.chain(self.problems[pi + 1..].iter().flat_map(|p| &p.pages))
+			.map(|g| g.number.as_str())
+			.collect();
+		let how = match (left.first(), left.last()) {
+			(Some(first), Some(last)) => format!(
+				"{} and the stored variables from problem {} on are left out. Ask for one page with page: \
+				 \"{first}\", or for everything with full: true.",
+				if first == last {
+					format!("page {first}")
+				} else {
+					format!("pages {first} to {last}")
+				},
+				pi + 1
+			),
+			_ => format!(
+				"the stored variables from problem {} on are left out. Ask for everything with full: true.",
+				pi + 1
+			),
+		};
+		self.truncated = Some(format!("Cut at about {cap} bytes: {how}"));
+		self.problems.truncate(pi + 1);
+		if gi == 0 {
+			self.problems.pop();
+		} else {
+			self.problems[pi].pages.truncate(gi);
+			self.problems[pi].variables.clear();
+		}
+	}
+}
+
+/// Length of `v` as JSON.
+fn json_len<T: Serialize + ?Sized>(v: &T) -> usize {
+	serde_json::to_string(v).map_or(usize::MAX, |s| s.len())
 }
 
 #[cfg(test)]
@@ -295,6 +385,82 @@ mod tests {
 		assert_eq!(letters(26), "AA");
 		assert_eq!(letters(701), "ZZ");
 		assert_eq!(letters(702), "AAA");
+	}
+
+	fn notes_page(number: &str, len: usize) -> Page {
+		Page {
+			number: number.into(),
+			panes: vec![Pane {
+				app: "Notes".into(),
+				content: Content::Notes { text: "x".repeat(len) },
+			}],
+		}
+	}
+
+	fn three_pages() -> Preview {
+		let var = Variable {
+			name: "a".into(),
+			kind: "number".into(),
+			value: "1".into(),
+			params: None,
+		};
+		Preview {
+			path: "/d.tns".into(),
+			size: 1,
+			saved_by: None,
+			read_only: false,
+			problems: vec![
+				Problem {
+					pages: vec![notes_page("1.1", 9000), notes_page("1.2", 9000)],
+					variables: vec![var],
+				},
+				Problem {
+					pages: vec![notes_page("2.1", 9000)],
+					variables: Vec::new(),
+				},
+			],
+			warnings: Vec::new(),
+			truncated: None,
+		}
+	}
+
+	#[test]
+	fn a_long_document_is_cut_between_pages() {
+		let mut p = three_pages();
+		p.cap(CAP);
+		assert!(json_len(&p) <= CAP);
+		assert_eq!(p.problems.len(), 1);
+		assert_eq!(p.problems[0].pages.len(), 2);
+		assert_eq!(p.problems[0].variables.len(), 1, "they fit");
+		let note = p.truncated.as_deref().unwrap_or_default();
+		assert!(
+			note.contains("page 2.1 and") && note.contains("page: \"2.1\""),
+			"{note}"
+		);
+		let mut p = three_pages();
+		p.cap(1000);
+		assert!(p.problems.is_empty());
+		assert!(p.truncated.unwrap_or_default().contains("pages 1.1 to 2.1"));
+		let mut p = three_pages();
+		p.cap(100_000);
+		assert!(p.truncated.is_none());
+		assert_eq!(p.problems[1].pages.len(), 1);
+	}
+
+	#[test]
+	fn one_page() {
+		let mut p = three_pages();
+		p.only_page("1.2").unwrap();
+		let left: Vec<_> = p
+			.problems
+			.iter()
+			.flat_map(|q| &q.pages)
+			.map(|g| g.number.as_str())
+			.collect();
+		assert_eq!(left, ["1.2"]);
+		assert!(p.problems[0].variables.is_empty());
+		let e = three_pages().only_page("3.1").unwrap_err();
+		assert_eq!(e, "/d.tns has no page 3.1; its pages are 1.1, 1.2, 2.1.");
 	}
 
 	#[test]

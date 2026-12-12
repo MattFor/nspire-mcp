@@ -602,7 +602,7 @@
   },
   {
     "name": "press_keys",
-    "description": "Press keys on the handheld, in order, as if the user pressed them. Names are case-insensitive: ESC, ENTER, HOME (on/home), MENU, TAB, SHIFT_TAB, UP, DOWN, LEFT, RIGHT, CLICK (touchpad centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all 196. At most 200 keys per call. Keys go 250 ms apart, as TI's software sends them, so 200 keys take 50 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never use keys to end Press-to-Test or change exam settings.",
+    "description": "Press keys on the handheld, in order, as if the user pressed them. Names are case-insensitive: ESC, ENTER, HOME (on/home), MENU, TAB, SHIFT_TAB, UP, DOWN, LEFT, RIGHT, CLICK (touchpad centre), BACKSPACE (del), VAR, CATALOG, A-Z, ZERO-NINE, PLUS, MINUS, TIMES, SLASH, POWER, EQUAL, LEFT_PAREN, RIGHT_PAREN, COMMA, POINT, NEG, SPACE, and Ctrl combinations as one name such as CTRL_S (the on-screen menus are more reliable than Ctrl shortcuts); list_keys lists all 196. At most 150 keys per call. Keys go 250 ms apart, as TI's software sends them, so 150 keys take 38 s. Take a screenshot afterwards: the screen can take a few seconds to update. Never use keys to end Press-to-Test or change exam settings.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -619,7 +619,7 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 200,
+          "maxItems": 150,
           "minItems": 1,
           "type": "array"
         }
@@ -652,7 +652,7 @@
   },
   {
     "name": "read_document",
-    "description": "Read a .tns document on the calculator and return what it contains, page by page: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored variables. Graphs and statistics pages are named but not rendered. Password-protected documents are refused.",
+    "description": "Read a .tns document on the calculator and return what it contains, page by page: Notes text, Python, Lua and TI-Basic source, Calculator history, spreadsheet cells and stored variables. Graphs and statistics pages are named but not rendered. Password-protected documents are refused. A long document is cut between pages (truncated says what was left out); pass page for one page, or full: true for everything.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -664,8 +664,20 @@
             "null"
           ]
         },
+        "full": {
+          "default": false,
+          "description": "The whole document, however long. Without it (or page) a long reply is cut and says what was left out.",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "One page, e.g. \"1.2\", never cut (stored variables come only without it).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "path": {
-          "description": "Calculator path, e.g. \"/School\" or \"/School/notes.tns\".",
+          "description": "Calculator path of the document, e.g. \"/School/notes.tns\".",
           "type": "string"
         }
       },
@@ -1081,6 +1093,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "truncated": {
+          "description": "Set when the reply was cut: what was left out and how to get it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "warnings": {
           "description": "Oddities found while reading (damaged entries, missing sources).",
           "items": {
@@ -1184,7 +1203,7 @@
   },
   {
     "name": "type_text",
-    "description": "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is pressed. At most 200 characters, one key each, 250 ms apart: 200 characters take 50 s. To put a program on the calculator use write_python_program.",
+    "description": "Type text on the handheld through its keypad, as if the user typed it, e.g. an expression or an answer to input(). Types ASCII letters, digits, space, newline, tab, = < > ( ) , . : ; ? ' \" $ | ^ / * - + π and θ; anything else (such as _ [ ] { } # !) is refused before a key is pressed. At most 150 characters, one key each, 250 ms apart: 150 characters take 38 s. To put a program on the calculator use write_python_program.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1198,7 +1217,7 @@
         },
         "text": {
           "description": "Text to type.",
-          "maxLength": 200,
+          "maxLength": 150,
           "minLength": 1,
           "type": "string"
         }

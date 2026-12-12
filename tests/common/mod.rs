@@ -3,9 +3,11 @@
 #![allow(dead_code, missing_docs)]
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use nspire_link::{Calculator, Device, Options, TimeSource};
-use nspire_mcp::{Backend, NspireServer};
+use nspire_mcp::{Backend, Limits, NspireServer};
 use nspire_sim::{Model, SimCalculator, Timestamps};
 use nspired::{ConnectError, DeviceState, DeviceSummary, Selector};
 use rmcp::ServiceExt;
@@ -22,6 +24,8 @@ pub const EPOCH: u32 = 1_763_400_000;
 pub struct SimDevice {
 	pub sim: SimCalculator,
 	pub summary: DeviceSummary,
+	/// Once opened, the calculator stops answering until `sim.release()`, in real time.
+	pub hold_after_open: Arc<AtomicBool>,
 }
 
 impl SimDevice {
@@ -40,7 +44,11 @@ impl SimDevice {
 		};
 		let sim = SimCalculator::new(profile);
 		sim.set_timestamps(Timestamps::Calendar(EPOCH));
-		SimDevice { sim, summary }
+		SimDevice {
+			sim,
+			summary,
+			hold_after_open: Arc::default(),
+		}
 	}
 }
 
@@ -61,18 +69,17 @@ impl Backend for SimBackend {
 		if let Some(e) = nspired::state_error(d) {
 			return Err(e);
 		}
-		let sim = &self
-			.devices
-			.iter()
-			.find(|x| x.summary.port == d.port)
-			.expect("listed")
-			.sim;
-		let transport = sim.reopen().map_err(|e| ConnectError::Link(e.into()))?;
+		let dev = self.devices.iter().find(|x| x.summary.port == d.port).expect("listed");
+		let transport = dev.sim.reopen().map_err(|e| ConnectError::Link(e.into()))?;
 		let opts = Options {
 			time: TimeSource::Fixed(EPOCH),
 			..Options::default()
 		};
-		Ok(Box::new(Device::connect_with(transport, opts)?))
+		let calc = Device::connect_with(transport, opts)?;
+		if dev.hold_after_open.load(Ordering::Relaxed) {
+			dev.sim.hold();
+		}
+		Ok(Box::new(calc))
 	}
 }
 
@@ -90,10 +97,16 @@ pub type Client = RunningService<RoleClient, ()>;
 
 /// The server over `devices`, and a client connected to it.
 pub async fn start(devices: &[SimDevice]) -> Client {
+	start_with(devices, Limits::default()).await
+}
+
+/// [`start`] with other limits.
+pub async fn start_with(devices: &[SimDevice], limits: Limits) -> Client {
 	let (server_io, client_io) = tokio::io::duplex(1 << 20);
 	let server = NspireServer::new(SimBackend {
 		devices: devices.to_vec(),
-	});
+	})
+	.with_limits(limits);
 	tokio::spawn(async move {
 		if let Ok(running) = server.serve(server_io).await {
 			let _ = running.waiting().await;
@@ -139,4 +152,21 @@ pub async fn err(client: &Client, tool: &str, args: Value) -> String {
 
 pub fn no_args() -> Value {
 	json!({})
+}
+
+/// Wait until a request reached `sim`, off the runtime's thread.
+pub async fn reached(sim: &SimCalculator) {
+	let sim = sim.clone();
+	tokio::task::spawn_blocking(move || {
+		let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+		while sim.frames().is_empty() {
+			assert!(
+				std::time::Instant::now() < deadline,
+				"no request reached the calculator"
+			);
+			std::thread::sleep(std::time::Duration::from_millis(5));
+		}
+	})
+	.await
+	.expect("waited");
 }

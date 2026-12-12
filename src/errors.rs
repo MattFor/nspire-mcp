@@ -1,7 +1,48 @@
 //! Driver errors as tool errors: what went wrong and what the agent can do about it.
 
+use std::time::Duration;
+
 use nspire_link::{Error, TransportError};
 use nspired::ConnectError;
+
+/// Why the server stopped a call before it ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+	/// The client cancelled it.
+	Cancelled,
+	/// The calculator said nothing this long.
+	Silent(Duration),
+	/// The call took this long.
+	TooLong(Duration),
+}
+
+/// A call the server stopped.
+pub fn stopped(s: Stop) -> String {
+	match s {
+		Stop::Cancelled => "The call was cancelled. The calculator is free for the next call.".into(),
+		Stop::Silent(t) => format!(
+			"The calculator said nothing for {} s, so the call was stopped before the client's time limit. It may \
+			 show a dialog, run a program or be asleep: take a screenshot, press ESC if a dialog is open, then retry. \
+			 If it stays silent, ask the user to press a key on the handheld or to replug the USB cable.",
+			t.as_secs()
+		),
+		Stop::TooLong(t) => format!(
+			"The call was stopped after {} s, before the client's time limit, and may be half done: check with \
+			 list_files or a screenshot. Retry with less work in one call (fewer keys, a smaller folder). If the \
+			 calculator is slow to answer, take a screenshot: it may show a dialog (ESC closes it).",
+			t.as_secs()
+		),
+	}
+}
+
+/// A call that waited too long for the one before it.
+pub fn queued(t: Duration) -> String {
+	format!(
+		"An earlier call still uses the calculator after {} s (calls run one at a time). Retry when it has \
+		 ended.",
+		t.as_secs()
+	)
+}
 
 /// A calculator operation failed.
 pub fn link(e: Error) -> String {
@@ -30,8 +71,8 @@ pub fn link(e: Error) -> String {
 		),
 		Error::Unsupported(m) => format!("This calculator does not support that: {m}."),
 		Error::Busy(m) => format!(
-			"The calculator is busy: {m}. Another program (such as TI's software through the Wine bridge) is using it; \
-			 retry when it is done."
+			"The calculator is busy: {m}. Another program is using it (an nspire command, a file manager, Nspire \
+			 Desktop or TI's software); retry in a moment."
 		),
 		Error::Protocol(m) => {
 			format!(
