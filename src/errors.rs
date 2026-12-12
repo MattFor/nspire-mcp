@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use nspire_link::{Error, TransportError};
-use nspired::ConnectError;
+use nspired::{ConnectError, Selector};
 
 /// Why the server stopped a call before it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,7 +154,20 @@ pub fn connect(e: ConnectError) -> String {
 		ConnectError::NoDevice => "No TI-Nspire calculator is connected. Ask the user to plug it in with a USB cable \
 		                           and switch it on."
 			.into(),
-		e @ (ConnectError::Ambiguous { .. } | ConnectError::NotFound { .. }) => {
+		ConnectError::Ambiguous {
+			selector: Selector::Any,
+			candidates,
+		} => format!(
+			"{} calculators are connected ({}). Pass `device` (an index, USB port, ID or name from list_calculators).",
+			candidates.len(),
+			candidates
+				.iter()
+				.map(|c| c.name.as_str())
+				.collect::<Vec<_>>()
+				.join(", ")
+		),
+		e @ ConnectError::Ambiguous { .. } => format!("{e}, and pass it as `device`."),
+		e @ ConnectError::NotFound { .. } => {
 			format!("{e}. Pass `device` (an index, USB port, ID or name from list_calculators).")
 		}
 		ConnectError::PermissionDenied(m) => permission(&m),

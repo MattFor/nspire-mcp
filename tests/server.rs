@@ -160,7 +160,10 @@ async fn lists_and_selects_calculators() {
 	assert!(calcs[1]["mount"].as_str().is_some_and(|m| m.starts_with("/run/media")));
 
 	let e = err(&client, "calculator_info", no_args()).await;
-	assert!(e.contains("device") && e.contains("list_calculators"), "{e}");
+	assert!(
+		e.starts_with("2 calculators are connected (TI-Nspire CX II CAS, TI-Nspire CX). Pass `device`"),
+		"{e}"
+	);
 	for (sel, family) in [
 		("0", "cx_ii"),
 		("1", "classic"),
