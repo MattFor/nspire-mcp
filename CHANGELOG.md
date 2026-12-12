@@ -8,8 +8,15 @@ First release.
 
 - 17 tools for a TI-Nspire calculator on USB: list, download, upload, copy, rename and delete documents, create and
   delete folders, read documents page by page, take screenshots, press keys and type text.
-- Keys go 250 ms apart, as TI's software sends them, so a burst cannot restart the calculator. `type_text` takes
-  up to 200 characters a call, which take about 50 s.
+- Keys go 250 ms apart, as TI's software sends them, so a burst cannot restart the calculator. `press_keys` and
+  `type_text` take up to 150 keys a call. When a call stops early, it says how many keys reached the handheld, so
+  that they are not sent twice.
+- Every tool call ends before a 60 s client timeout, with a message that says what happened and what to do. A
+  cancelled call frees the calculator at once.
+- File transfers report progress to clients that ask for it, so a client can wait for a large transfer past its
+  own timeout.
+- `read_document` cuts long documents at about 24 000 bytes and says what was left out; `page` and `full: true`
+  ask for more.
 - `write_python_program` and `write_notes` turn plain text into a Python program (or a `/PyLib` module) or a Notes
   document.
 - The calculator stays shared: the server goes through `nspired` when it runs and opens USB directly when it does
@@ -17,4 +24,6 @@ First release.
 - An `nspire` skill for Claude Code.
 - No tool installs an OS, deletes a folder with its contents or writes a document named `Exit Test Mode.tns`.
   Documents and local files are replaced only with `overwrite: true`.
-- `download_file` writes through a temporary file and never through a symbolic link left at its name.
+- `download_file` writes through a temporary file and never through a symbolic link left at its name. It is
+  marked destructive, because it can replace a local file, so clients ask before it.
+- A call that names no calculator while several are connected says so plainly.

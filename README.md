@@ -22,7 +22,8 @@ TI-Nspire is a trademark of Texas Instruments. This project is not affiliated wi
 
 ### What does not work yet
 
-- Only a CX II-T CAS has been tested on hardware; other models have run against nspire-driver's simulator only.
+- Only a CX II-T CAS has been tested on hardware. Other models, the time limits and transfer progress have run
+  against nspire-driver's simulator only.
 - A program that draws and then waits (`show_plot()`, `get_key()`) can block USB until a key is pressed on the handheld.
 
 ## Requirements
