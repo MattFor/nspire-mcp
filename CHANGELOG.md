@@ -18,7 +18,7 @@ First release.
 - `read_document` cuts long documents at about 24 000 bytes and says what was left out; `page` and `full: true`
   ask for more.
 - `write_python_program` and `write_notes` turn plain text into a Python program (or a `/PyLib` module) or a Notes
-  document.
+  document named after the first 60 characters of its title.
 - The calculator stays shared: the server goes through `nspired` when it runs and opens USB directly when it does
   not.
 - An `nspire` skill for Claude Code.
