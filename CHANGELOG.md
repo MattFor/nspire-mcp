@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `cargo install --locked nspire-mcp` works: 1.0.0 did not reach crates.io.
+
 ## [1.0.0] - 18:49 CET 19-12-2026
 
 First release.

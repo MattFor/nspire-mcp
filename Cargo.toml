@@ -9,7 +9,7 @@ license = "MIT"
 authors = ["MattFor <mattfor@relaxy.xyz>"]
 repository = "https://github.com/MattFor/nspire-mcp"
 readme = "README.md"
-keywords = ["mcp", "ti-nspire", "calculator", "ai-agents", "model-context-protocol"]
+keywords = ["mcp", "mcp-server", "ti-nspire", "calculator", "ai-agents"]
 categories = ["command-line-utilities", "hardware-support"]
 
 [package.metadata.binstall]
