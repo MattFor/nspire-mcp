@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0] - 18:49 CET 19-12-2026
 
 First release.
 
@@ -30,3 +30,5 @@ First release.
 - `download_file` writes through a temporary file and never through a symbolic link left at its name. It is
   marked destructive, because it can replace a local file, so clients ask before it.
 - A call that names no calculator while several are connected says so plainly.
+
+[1.0.0]: https://github.com/MattFor/nspire-mcp/releases/tag/v1.0.0

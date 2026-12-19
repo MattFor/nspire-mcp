@@ -7,13 +7,13 @@
     "url": "https://github.com/MattFor/nspire-mcp",
     "source": "github"
   },
-  "version": "0.0.0",
+  "version": "1.0.0",
   "packages": [
     {
       "registryType": "cargo",
       "registryBaseUrl": "https://crates.io",
       "identifier": "nspire-mcp",
-      "version": "0.0.0",
+      "version": "1.0.0",
       "transport": {
         "type": "stdio"
       }
