@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.1] - 18:53 CET 19-12-2026
 
 ### Fixed
 
@@ -37,4 +37,5 @@ First release.
   marked destructive, because it can replace a local file, so clients ask before it.
 - A call that names no calculator while several are connected says so plainly.
 
+[1.0.1]: https://github.com/MattFor/nspire-mcp/releases/tag/v1.0.1
 [1.0.0]: https://github.com/MattFor/nspire-mcp/releases/tag/v1.0.0
