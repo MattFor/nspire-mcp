@@ -11,8 +11,8 @@ tar -xzf nspire-mcp-x86_64-unknown-linux-musl-v*.tgz
 install -Dm755 nspire-mcp-x86_64-unknown-linux-musl-v*/nspire-mcp ~/.local/bin/nspire-mcp
 ```
 
-With Rust, `cargo binstall nspire-mcp` takes the same file, and `cargo install nspire-mcp` builds it. Check a
-download with `sha256sum -c SHA256SUMS --ignore-missing` and `gh attestation verify FILE --repo MattFor/nspire-mcp`.
+Check a download with `sha256sum -c SHA256SUMS --ignore-missing` and
+`gh attestation verify FILE --repo MattFor/nspire-mcp`.
 
 The server uses the calculator through `nspired` when it runs, else over USB; both need nspire-driver's udev rule
 (see [nspire-driver](https://github.com/MattFor/nspire-driver/blob/master/docs/install.md)).
