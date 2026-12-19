@@ -106,6 +106,10 @@ pub fn link(e: Error) -> String {
 			"The calculator is busy: {m}. Another program is using it (an nspire command, a file manager, Nspire \
 			 Desktop or TI's software); retry in a moment."
 		),
+		Error::CalculatorBusy(m) => format!(
+			"The calculator is busy: {m}. The request reached it, but it is still finishing earlier work, such as a \
+			 transfer. Try again in a few seconds; if it stays busy, take a screenshot to see what the handheld shows."
+		),
 		Error::Protocol(m) => {
 			format!(
 				"The calculator gave an unexpected answer: {m}. Retry; if it keeps failing, ask the user to replug it."
@@ -197,5 +201,10 @@ mod tests {
 		assert!(connect(ConnectError::NoDevice).contains("plug it in"));
 		assert!(connect(ConnectError::Link(Error::StorageFull)).contains("storage is full"));
 		assert!(link(Error::NotAllowed("/Exit Test Mode.tns: ends Press-to-Test".into())).contains("do not retry"));
+		let m = link(Error::CalculatorBusy("write /a.tns: the calculator is busy".into()));
+		assert!(
+			m.starts_with("The calculator is busy: write /a.tns") && m.contains("Try again"),
+			"{m}"
+		);
 	}
 }
