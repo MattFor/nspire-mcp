@@ -1263,17 +1263,18 @@ async fn progress_keeps_a_slow_transfer_within_the_client_timeout() {
 	d.sim.add_file("/big.tns", &[7; 300_000]).expect("added");
 	d.sim.set_real_time(true);
 	let client = start(std::slice::from_ref(&d)).await;
-	// The size comes after 1 s, the data 1 s later: 2.5 s in all, notifications at most 1 s apart.
+	// The first 40 messages of the transfer come 100 ms late each: 4 s or more in all, with a notification about
+	// once a second (the server sends at most one a second). A slower machine only makes the transfer longer.
 	d.sim.inject(Fault::SlowReplies {
 		service: 0x4060,
-		delay: std::time::Duration::from_secs(1),
-		count: 2,
+		delay: std::time::Duration::from_millis(100),
+		count: 40,
 	});
 	let dir = tempfile::tempdir().expect("tempdir");
 	let args = json!({ "path": "/big.tns", "local_path": dir.path().join("a.tns") });
 	let params =
 		CallToolRequestParams::new("download_file").with_arguments(args.as_object().cloned().unwrap_or_default());
-	let timeout = std::time::Duration::from_millis(1600);
+	let timeout = std::time::Duration::from_millis(2500);
 	let t = std::time::Instant::now();
 	let r = client
 		.peer()
