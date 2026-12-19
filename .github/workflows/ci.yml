@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Smaller debug info keeps the build cache small.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
 # The driver crates are path dependencies on ../nspire-driver, so both repos are checked out side by side.
 defaults:
   run:
@@ -34,6 +38,10 @@ jobs:
           repository: MattFor/nspire-driver
           path: nspire-driver
           token: ${{ secrets.NSPIRE_DRIVER_TOKEN || github.token }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nspire-mcp
 
       - name: Rustfmt
         run: cargo fmt --check
@@ -77,6 +85,12 @@ jobs:
 
       - name: Toolchain
         run: rustup toolchain install ${{ matrix.rust }} --profile minimal && rustup override set ${{ matrix.rust }}
+
+      # The action reads rustc outside the override, so the key keeps the two toolchains apart.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nspire-mcp
+          key: ${{ matrix.rust }}
 
       - name: Tests
         run: cargo test --locked
