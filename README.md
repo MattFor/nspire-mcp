@@ -62,8 +62,6 @@ Other clients, every tool and the safety rules: [docs/usage.md](docs/usage.md).
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<!-- TODO(user): ## Disclosure, in your own words, if you choose to add one. -->
-
 ## License
 
 MIT, see [LICENSE](LICENSE). By [MattFor](https://github.com/MattFor).
