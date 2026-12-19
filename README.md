@@ -39,6 +39,8 @@ git clone https://github.com/MattFor/nspire-mcp
 cargo install --locked --path nspire-mcp
 ```
 
+Each release also carries a static `nspire-mcp` for x86_64 and aarch64: [docs/install.md](docs/install.md).
+
 MCP Registry name: `mcp-name: io.github.MattFor/nspire-mcp`
 
 ## Usage

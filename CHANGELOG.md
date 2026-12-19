@@ -12,9 +12,11 @@ First release.
   `type_text` take up to 150 keys a call. When a call stops early, it says how many keys reached the handheld, so
   that they are not sent twice.
 - Every tool call ends before a 60 s client timeout, with a message that says what happened and what to do. A
-  cancelled call frees the calculator at once.
+  cancelled call frees the calculator at once. When the calculator answers busy, the call tells the agent to try
+  again in a few seconds.
 - File transfers report progress to clients that ask for it, so a client can wait for a large transfer past its
   own timeout.
+- Each release carries a static `nspire-mcp` for x86_64 and aarch64 Linux, with `SHA256SUMS`.
 - `read_document` cuts long documents at about 24 000 bytes and says what was left out; `page` and `full: true`
   ask for more.
 - `write_python_program` and `write_notes` turn plain text into a Python program (or a `/PyLib` module) or a Notes
