@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # A rehearsal: a manual run builds every leg and publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -69,6 +71,7 @@ jobs:
   release:
     name: GitHub release
     needs: [ci, build]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -120,6 +123,7 @@ jobs:
   crates:
     name: Publish to crates.io
     needs: release
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -143,6 +147,7 @@ jobs:
   mcp-registry:
     name: Publish to the MCP Registry
     needs: crates
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

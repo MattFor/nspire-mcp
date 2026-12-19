@@ -35,3 +35,8 @@ Put formatting-only changes in their own commit and user-visible changes under `
 `NSPIRE_HW=1 cargo test --test stdio -- --ignored` runs the real binary against a connected calculator. It works only
 in `/nspire-driver-test-mcp` and leaves one document in `/nspire-driver-test-mcp-keep`. Back up the calculator first
 (`nspire backup`), and never add tests that probe limits on hardware: put such cases in the simulator.
+
+## Releasing
+
+To rehearse a release, run `release.yml` by hand (Actions ▸ Release ▸ Run workflow): it builds every leg and
+publishes nothing.
