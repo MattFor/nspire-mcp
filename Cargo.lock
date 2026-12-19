@@ -527,7 +527,9 @@ dependencies = [
 
 [[package]]
 name = "nspire-link"
-version = "0.1.0"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a493d059c64a29f8533f24aba7eb0bcc0a96e4e662aaee95f582b08b4ee91d56"
 dependencies = [
  "log",
  "nusb",
@@ -555,14 +557,18 @@ dependencies = [
 
 [[package]]
 name = "nspire-sim"
-version = "0.1.0"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f7b1e82f6acaafa12b4dc2e3b3333fa143d10bc20da2fffb62afea228ede183"
 dependencies = [
  "nspire-link",
 ]
 
 [[package]]
 name = "nspire-tns"
-version = "0.1.0"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1b17caf98c354ecd1d54943070d49ac5d74f2b9abd5066d4a3a02bde0cbe875"
 dependencies = [
  "crc32fast",
  "des",
@@ -573,7 +579,9 @@ dependencies = [
 
 [[package]]
 name = "nspired"
-version = "0.1.0"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f882c7c432f82057721b84ca132ccaf070ef50ea2f0431d678d8c9aaea25b0d5"
 dependencies = [
  "log",
  "nspire-link",

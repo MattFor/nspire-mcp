@@ -20,7 +20,7 @@ The server uses the calculator through `nspired` when it runs, else over USB; bo
 ## Building and testing
 
 Build from source with Rust 1.88 or newer. The crates of [nspire-driver](https://github.com/MattFor/nspire-driver)
-are path dependencies, so its checkout must sit next to this repo.
+come from crates.io.
 
 ```sh
 cargo build --release
@@ -37,4 +37,4 @@ CX II-T CAS with OS 6.4; the other models run against the simulator only.
 NSPIRE_HW=1 cargo test --test stdio -- --ignored
 ```
 
-CI checks out nspire-driver next to this repo, as the path dependencies expect.
+CI builds against the driver crates on crates.io.

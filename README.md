@@ -34,9 +34,7 @@ TI-Nspire is a trademark of Texas Instruments. This project is not affiliated wi
 ## Install
 
 ```sh
-git clone https://github.com/MattFor/nspire-driver
-git clone https://github.com/MattFor/nspire-mcp
-cargo install --locked --path nspire-mcp
+cargo install --locked nspire-mcp
 ```
 
 Each release also carries a static `nspire-mcp` for x86_64 and aarch64: [docs/install.md](docs/install.md).

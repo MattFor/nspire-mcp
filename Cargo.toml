@@ -11,7 +11,6 @@ repository = "https://github.com/MattFor/nspire-mcp"
 readme = "README.md"
 keywords = ["mcp", "ti-nspire", "calculator", "ai-agents", "model-context-protocol"]
 categories = ["command-line-utilities", "hardware-support"]
-publish = false
 
 [package.metadata.binstall]
 # The archives of a GitHub release: static musl programs, which binstall also takes on glibc systems.
@@ -21,11 +20,11 @@ pkg-fmt = "tgz"
 
 [dependencies]
 base64 = "0.23"
-# Path dependencies on the driver workspace, checked out next to this repo (see README, Building).
-nspire-link = { path = "../nspire-driver/crates/nspire-link" }
-nspire-tns = { path = "../nspire-driver/crates/nspire-tns" }
+# The driver crates; CONTRIBUTING.md says how to build against a driver checkout instead.
+nspire-link = "1.0.0"
+nspire-tns = "1.0.0"
 # Client side only: talk to the daemon when it runs, otherwise open USB directly.
-nspired = { path = "../nspire-driver/crates/nspired", default-features = false }
+nspired = { version = "1.0.0", default-features = false }
 rmcp = { version = "3.11.0", default-features = false, features = ["macros", "server", "transport-io"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
@@ -33,7 +32,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "io-std", "sync"] }
 
 [dev-dependencies]
-nspire-sim = { path = "../nspire-driver/crates/nspire-sim" }
+nspire-sim = "1.0.0"
 png = "0.18"
 rmcp = { version = "3.11.0", default-features = false, features = ["client", "transport-child-process"] }
 tempfile = "3"

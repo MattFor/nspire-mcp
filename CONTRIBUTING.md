@@ -5,8 +5,9 @@ needed.
 
 ## Building
 
-Rust 1.88 or newer, with [nspire-driver](https://github.com/MattFor/nspire-driver) checked out next to this repo
-(its crates are path dependencies):
+Rust 1.88 or newer. The [nspire-driver](https://github.com/MattFor/nspire-driver) crates come from crates.io. To
+build against a driver checkout next to this repo, add a `[patch.crates-io]` section for `nspire-link`,
+`nspire-tns`, `nspired` and `nspire-sim` with their `path`s.
 
 ```sh
 cargo build

@@ -17,6 +17,7 @@ First release.
 - File transfers report progress to clients that ask for it, so a client can wait for a large transfer past its
   own timeout.
 - Each release carries a static `nspire-mcp` for x86_64 and aarch64 Linux, with `SHA256SUMS`.
+- `cargo install --locked nspire-mcp` installs it from crates.io.
 - `read_document` cuts long documents at about 24 000 bytes and says what was left out; `page` and `full: true`
   ask for more.
 - `write_python_program` and `write_notes` turn plain text into a Python program (or a `/PyLib` module) or a Notes
