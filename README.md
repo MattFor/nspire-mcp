@@ -1,7 +1,9 @@
 # Nspire MCP
 
 [![CI](https://github.com/MattFor/nspire-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/MattFor/nspire-mcp/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/nspire-mcp.svg)](https://crates.io/crates/nspire-mcp)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-nspire--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.MattFor/nspire-mcp)
 
 MCP server that lets AI agents use a TI-Nspire calculator: files, documents, Python programs, screenshots and key presses.
 
