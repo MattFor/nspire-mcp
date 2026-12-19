@@ -3,3 +3,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$1\"/" server.json
+# The lock names the driver crates by version: take the bumped ../nspire-driver's, so --locked builds pass.
+cargo update --workspace --offline --quiet
